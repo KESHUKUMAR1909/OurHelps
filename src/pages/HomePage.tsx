@@ -322,7 +322,7 @@ export const HomePage: React.FC = () => {
                   <div className="grid grid-cols-3 gap-3 text-center">
                     <div>
                       <p className="font-mono-num text-lg font-extrabold text-stone-950 dark:text-white">
-                        {bootstrap?.stats.totalCategories ?? 12}
+                        {bootstrap?.stats.totalCategories ?? 13}
                       </p>
                       <p className="text-[11px] font-medium text-stone-500 dark:text-stone-400">
                         {t.stats.categories}
@@ -375,7 +375,7 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 12 Core Service Categories */}
+      {/* 13 Core Service Categories */}
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>

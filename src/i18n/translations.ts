@@ -36,7 +36,7 @@ export const translations = {
       cities: 'Cities Covered',
     },
     sections: {
-      exploreCategories: 'Explore All 12 Service Categories',
+      exploreCategories: 'Explore All 13 Service Categories',
       exploreCategoriesSub: 'Browse household helpers, engineers, educators, healthcare specialists, and business advisors.',
       viewAllCategories: 'View All Categories',
       viewAllOccupations: 'View A–Z Directory',
@@ -137,7 +137,7 @@ export const translations = {
       cities: 'शहरों में उपलब्ध',
     },
     sections: {
-      exploreCategories: 'सभी 12 सेवा श्रेणियाँ देखें',
+      exploreCategories: 'सभी 13 सेवा श्रेणियाँ देखें',
       exploreCategoriesSub: 'घरेलू सहायक, इंजीनियर, शिक्षक, स्वास्थ्य विशेषज्ञ और व्यापार सलाहकार खोजें।',
       viewAllCategories: 'सभी श्रेणियाँ देखें',
       viewAllOccupations: 'A–Z व्यवसाय निर्देशिका',

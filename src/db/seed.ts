@@ -289,6 +289,28 @@ const SEED_CATEGORIES: SeedCategory[] = [
       { slug: 'event-decoration-worker', nameEn: 'Event Decoration Worker', nameHi: 'इवेंट सजावट कर्मी', keywords: 'flower decor, tent house, lighting, सजावट' },
     ],
   },
+  {
+    code: 'M',
+    slug: 'heavy-labour',
+    nameEn: 'Heavy Labour & Industrial',
+    nameHi: 'भारी श्रम एवं औद्योगिक कार्यबल',
+    descriptionEn: 'Loaders, riggers, steel bar benders, earthwork diggers, concrete crews, and factory helpers.',
+    descriptionHi: 'लोडिंग-अनलोडिंग, सरिया बाइंडर, खुदाई, मचान, कंक्रीट और फैक्ट्री हैवी वर्कर।',
+    icon: 'Hammer',
+    sortOrder: 13,
+    occupations: [
+      { slug: 'loader-unloader', nameEn: 'Loader & Unloader', nameHi: 'लोडिंग एवं अनलोडिंग कर्मी', keywords: 'hammal, palladar, godown loading, truck unloading, माल ढुलाई', isPopular: true },
+      { slug: 'earthwork-digger', nameEn: 'Earthwork & Trench Digger', nameHi: 'खुदाई एवं अर्थवर्क मजदूर', keywords: 'khudai, pit digging, foundation labour, trench, खुदाई' },
+      { slug: 'scaffolding-rigger', nameEn: 'Scaffolding & Rigger Worker', nameHi: 'मचान एवं रिगर कर्मी', keywords: 'balli machan, rigging, height work, heavy hoist, मचान' },
+      { slug: 'steel-bar-bender', nameEn: 'Steel Fixer & Bar Bender', nameHi: 'सरिया बाइंडर / स्टील फिटर', keywords: 'sariya mistri, rebar, reinforcement steel, सरिया' },
+      { slug: 'concrete-mixer-crew', nameEn: 'Concrete & RMC Mixer Crew', nameHi: 'कंक्रीट एवं लेंटर कार्य दल', keywords: 'lenter, dhalai, concrete pouring, slab work, ढलाई' },
+      { slug: 'factory-heavy-helper', nameEn: 'Factory & Warehouse Helper', nameHi: 'फैक्ट्री एवं गोदाम हैवी हेल्पर', keywords: 'plant helper, warehouse shifting, industrial labour, फैक्ट्री हेल्पर' },
+      { slug: 'demolition-worker', nameEn: 'Demolition & Breaking Crew', nameHi: 'तोड़फोड़ एवं ब्रेकिंग वर्कर', keywords: 'wall breaking, building demolition, malba clearing, तोड़फोड़' },
+      { slug: 'borewell-rig-worker', nameEn: 'Borewell & Drilling Crew', nameHi: 'बोरवेल एवं ड्रिलिंग कर्मी', keywords: 'boring, handpump, deep drilling, बोरवेल' },
+      { slug: 'road-paving-worker', nameEn: 'Road & Asphalt Labour', nameHi: 'सड़क एवं डामर निर्माण कर्मी', keywords: 'damar road, interlocking brick, highway labour, सड़क निर्माण' },
+      { slug: 'heavy-material-mover', nameEn: 'Heavy Material Mover', nameHi: 'भारी सामान शिफ्टिंग कर्मी', keywords: 'heavy shifting, machinery rigging, warehouse mover, सामान शिफ्टिंग' },
+    ],
+  },
 ];
 
 const SEED_PROFESSIONALS = [
@@ -706,6 +728,47 @@ export async function ensureSeeded(): Promise<void> {
 
       const catCount = await cols.categories.countDocuments();
       if (catCount > 0) {
+        const now = new Date();
+        // Ensure any newly added seed categories & occupations exist in existing DBs
+        for (const cat of SEED_CATEGORIES) {
+          let existingCat = await cols.categories.findOne({ slug: cat.slug });
+          if (!existingCat) {
+            const catId = await getNextSequence('categories');
+            const newCat = {
+              id: catId,
+              code: cat.code,
+              slug: cat.slug,
+              nameEn: cat.nameEn,
+              nameHi: cat.nameHi,
+              descriptionEn: cat.descriptionEn,
+              descriptionHi: cat.descriptionHi,
+              icon: cat.icon,
+              sortOrder: cat.sortOrder,
+              createdAt: now,
+            };
+            await cols.categories.insertOne(newCat);
+            existingCat = await cols.categories.findOne({ slug: cat.slug });
+          }
+          if (existingCat) {
+            for (const occ of cat.occupations) {
+              const existingOcc = await cols.occupations.findOne({ slug: occ.slug });
+              if (!existingOcc) {
+                const occId = await getNextSequence('occupations');
+                await cols.occupations.insertOne({
+                  id: occId,
+                  categoryId: existingCat.id,
+                  slug: occ.slug,
+                  nameEn: occ.nameEn,
+                  nameHi: occ.nameHi,
+                  keywords: occ.keywords,
+                  isPopular: Boolean(occ.isPopular),
+                  createdAt: now,
+                });
+              }
+            }
+          }
+        }
+
         // Ensure default admin account exists even if database was partially seeded
         const existingAdmin = await cols.users.findOne({ email: 'admin@ourhelps.com' });
         if (!existingAdmin) {

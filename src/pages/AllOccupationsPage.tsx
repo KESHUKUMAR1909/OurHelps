@@ -125,7 +125,7 @@ export const AllOccupationsPage: React.FC = () => {
             onChange={(e) => setSelectedCat(e.target.value)}
             className="h-11 w-full rounded-xl bg-slate-50 px-3.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 dark:bg-slate-950 dark:text-slate-100"
           >
-            <option value="">{lang === 'hi' ? 'सभी श्रेणियाँ' : 'All 12 Categories'}</option>
+            <option value="">{lang === 'hi' ? 'सभी श्रेणियाँ' : 'All 13 Categories'}</option>
             {bootstrap?.categories.map((c) => (
               <option key={c.id} value={c.slug}>
                 {c.code}. {lang === 'hi' ? c.nameHi : c.nameEn}

@@ -3,6 +3,7 @@ import {
   Briefcase,
   Building2,
   GraduationCap,
+  Hammer,
   HardHat,
   Home,
   Laptop,
@@ -41,6 +42,8 @@ export const CategoryIcon: React.FC<{ name: string; className?: string }> = ({
       return <Sprout className={className} />;
     case 'Palette':
       return <Palette className={className} />;
+    case 'Hammer':
+      return <Hammer className={className} />;
     case 'Briefcase':
     default:
       return <Briefcase className={className} />;
