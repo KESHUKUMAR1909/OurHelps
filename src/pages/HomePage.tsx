@@ -195,19 +195,19 @@ export const HomePage: React.FC = () => {
       <section className="relative overflow-hidden border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-[#10141C]">
         <div className="bg-warm-grid absolute inset-0 pointer-events-none opacity-60" />
         <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-          <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 px-3.5 py-1 text-xs font-bold text-orange-800 dark:border-orange-800/60 dark:bg-orange-950/50 dark:text-orange-300">
-            <Sparkles className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
-            <span>{tagline}</span>
-          </div>
-
-          <h1 className="mt-4 font-display text-3xl font-extrabold leading-tight tracking-tight text-stone-950 sm:text-4xl lg:text-[2.15rem] xl:text-[2.65rem] lg:whitespace-nowrap dark:text-white">
-            {heroTitle}
-          </h1>
-
-          <div className="mt-5 grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
             {/* Left Column */}
             <div className="lg:col-span-7">
-              <p className="max-w-2xl text-base leading-relaxed text-stone-600 sm:text-lg dark:text-stone-300">
+              <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 px-3.5 py-1 text-xs font-bold text-orange-800 dark:border-orange-800/60 dark:bg-orange-950/50 dark:text-orange-300">
+                <Sparkles className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
+                <span>{tagline}</span>
+              </div>
+
+              <h1 className="mt-4 max-w-2xl font-display text-3xl font-extrabold leading-[1.15] tracking-tight text-stone-950 sm:text-4xl lg:text-[2.65rem] dark:text-white">
+                {heroTitle}
+              </h1>
+
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-stone-600 sm:text-lg dark:text-stone-300">
                 {heroSubtitle}
               </p>
 
