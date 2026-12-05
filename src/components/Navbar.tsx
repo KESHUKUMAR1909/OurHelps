@@ -96,6 +96,21 @@ export const Navbar: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-4">
+            {/* Get Business Advertised CTA */}
+            <button
+              type="button"
+              onClick={() => handleNav('/advertise')}
+              className={`hidden md:inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap ${basePath === '/advertise'
+                  ? 'border-amber-500 bg-amber-500 text-white shadow-sm'
+                  : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950'
+                }`}
+            >
+              <Megaphone className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">
+                {lang === 'hi' ? 'व्यापार विज्ञापन' : 'Advertise Business'}
+              </span>
+              <span className="xl:hidden">{lang === 'hi' ? 'विज्ञापन' : 'Advertise'}</span>
+            </button>
             <a
               href="tel:+918588040728"
               className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-1.5 text-sm font-extrabold text-white shadow-sm hover:bg-teal-800 hover:scale-[1.03] transition-all dark:bg-teal-600 dark:hover:bg-teal-500"
@@ -155,11 +170,10 @@ export const Navbar: React.FC = () => {
                 key={item.path}
                 type="button"
                 onClick={() => handleNav(item.path)}
-                className={`text-sm font-semibold transition-colors whitespace-nowrap shrink-0 py-1.5 border-b-2 ${
-                  active
+                className={`text-sm font-semibold transition-colors whitespace-nowrap shrink-0 py-1.5 border-b-2 ${active
                     ? 'border-orange-600 text-orange-700 dark:border-orange-400 dark:text-orange-400'
                     : 'border-transparent text-stone-600 hover:text-stone-950 dark:text-stone-300 dark:hover:text-white'
-                }`}
+                  }`}
               >
                 {item.label}
               </button>
@@ -169,22 +183,7 @@ export const Navbar: React.FC = () => {
 
         {/* Right Actions */}
         <div className="flex items-center gap-2 shrink-0">
-          {/* Get Business Advertised CTA */}
-          <button
-            type="button"
-            onClick={() => handleNav('/advertise')}
-            className={`hidden md:inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
-              basePath === '/advertise'
-                ? 'border-amber-500 bg-amber-500 text-white shadow-sm'
-                : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950'
-            }`}
-          >
-            <Megaphone className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">
-              {lang === 'hi' ? 'व्यापार विज्ञापन' : 'Advertise Business'}
-            </span>
-            <span className="xl:hidden">{lang === 'hi' ? 'विज्ञापन' : 'Advertise'}</span>
-          </button>
+
 
           {/* Free Listing CTA */}
           <button
@@ -213,22 +212,20 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => setLang('en')}
-              className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                lang === 'en'
+              className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${lang === 'en'
                   ? 'bg-white text-stone-900 shadow-sm dark:bg-stone-800 dark:text-orange-400'
                   : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'
-              }`}
+                }`}
             >
               EN
             </button>
             <button
               type="button"
               onClick={() => setLang('hi')}
-              className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                lang === 'hi'
+              className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${lang === 'hi'
                   ? 'bg-white text-stone-900 shadow-sm dark:bg-stone-800 dark:text-orange-400'
                   : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'
-              }`}
+                }`}
             >
               हिंदी
             </button>
@@ -345,11 +342,10 @@ export const Navbar: React.FC = () => {
                 key={item.path}
                 type="button"
                 onClick={() => handleNav(item.path)}
-                className={`rounded-xl px-3 py-2.5 text-left text-sm font-semibold ${
-                  basePath === item.path
+                className={`rounded-xl px-3 py-2.5 text-left text-sm font-semibold ${basePath === item.path
                     ? 'bg-orange-50 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300'
                     : 'text-stone-700 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800'
-                }`}
+                  }`}
               >
                 {item.label}
               </button>
@@ -386,6 +382,7 @@ export const Navbar: React.FC = () => {
               </button>
             )}
 
+
             <a
               href="tel:+918588040728"
               className="mt-2 flex items-center justify-between rounded-2xl bg-teal-700 px-4 py-3.5 text-base font-extrabold text-white shadow-md hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
@@ -396,6 +393,7 @@ export const Navbar: React.FC = () => {
               </span>
               <span className="tabular-nums tracking-wide">8588040728</span>
             </a>
+
 
             <div className="mt-3 flex items-center justify-between border-t border-stone-100 pt-3 dark:border-stone-800">
               <span className="flex items-center gap-2 text-xs font-semibold text-stone-500 dark:text-stone-400">
@@ -425,22 +423,20 @@ export const Navbar: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setLang('en')}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                    lang === 'en'
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold ${lang === 'en'
                       ? 'bg-stone-900 text-white dark:bg-orange-600'
                       : 'bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-200'
-                  }`}
+                    }`}
                 >
                   English
                 </button>
                 <button
                   type="button"
                   onClick={() => setLang('hi')}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                    lang === 'hi'
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold ${lang === 'hi'
                       ? 'bg-stone-900 text-white dark:bg-orange-600'
                       : 'bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-200'
-                  }`}
+                    }`}
                 >
                   हिंदी
                 </button>
