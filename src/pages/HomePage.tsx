@@ -427,8 +427,13 @@ export const HomePage: React.FC = () => {
                 className="group flex flex-col items-start rounded-2xl border border-stone-200 bg-white p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-md dark:border-stone-800 dark:bg-[#131720] dark:hover:border-orange-700"
               >
                 <div className="flex w-full items-center justify-between">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-700 group-hover:bg-orange-600 group-hover:text-white transition-colors dark:bg-orange-950/60 dark:text-orange-400 dark:group-hover:bg-orange-600 dark:group-hover:text-white">
-                    <CategoryIcon name={cat.icon} className="h-5 w-5" />
+                  <span className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-stone-200 bg-orange-50 shadow-sm dark:border-stone-700 dark:bg-stone-800">
+                    <CategoryIcon
+                      slug={cat.slug}
+                      name={cat.icon}
+                      alt={lang === 'hi' ? cat.nameHi : cat.nameEn}
+                      className="h-full w-full transition-transform duration-200 group-hover:scale-105"
+                    />
                   </span>
                   <span className="rounded-md bg-[#FAF8F5] px-2 py-0.5 font-mono-num text-xs font-bold text-stone-500 dark:bg-stone-800 dark:text-stone-400">
                     {cat.code}

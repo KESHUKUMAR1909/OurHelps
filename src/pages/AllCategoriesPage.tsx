@@ -24,7 +24,7 @@ export const AllCategoriesPage: React.FC = () => {
         <p className="mt-2 max-w-2xl text-sm text-slate-600 sm:text-base dark:text-slate-400">
           {lang === 'hi'
             ? 'प्रत्येक श्रेणी के अंतर्गत सभी उपलब्ध व्यवसायों को देखें और तुरंत विशेषज्ञ खोजें।'
-            : 'Explore every profession grouped across our 12 core service sectors.'}
+            : 'Explore every profession grouped across our 13 core service sectors.'}
         </p>
       </div>
 
@@ -38,8 +38,13 @@ export const AllCategoriesPage: React.FC = () => {
             >
               <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-4 sm:flex-row sm:items-center dark:border-slate-800">
                 <div className="flex items-center gap-3.5">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-400">
-                    <CategoryIcon name={cat.icon} className="h-5 w-5" />
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-orange-50 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+                    <CategoryIcon
+                      slug={cat.slug}
+                      name={cat.icon}
+                      alt={lang === 'hi' ? cat.nameHi : cat.nameEn}
+                      className="h-full w-full"
+                    />
                   </span>
                   <div>
                     <h2 className="font-display text-xl font-bold text-slate-950 dark:text-white">

@@ -15,6 +15,7 @@ import { useApp } from '../context/AppContext';
 import { getCopy } from '../i18n/translations';
 import { SearchBar } from '../components/SearchBar';
 import { ProfessionalCard } from '../components/ProfessionalCard';
+import { CategoryIcon } from '../components/CategoryIcon';
 import { ProfessionalSummary } from '../types';
 
 export const FindProfessionalsPage: React.FC = () => {
@@ -203,7 +204,15 @@ export const FindProfessionalsPage: React.FC = () => {
                     : 'text-stone-700 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800'
                 }`}
               >
-                <span className="truncate">{lang === 'hi' ? cat.nameHi : cat.nameEn}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <CategoryIcon
+                    slug={cat.slug}
+                    name={cat.icon}
+                    alt={lang === 'hi' ? cat.nameHi : cat.nameEn}
+                    className="h-6 w-6 shrink-0 rounded-md"
+                  />
+                  <span className="truncate">{lang === 'hi' ? cat.nameHi : cat.nameEn}</span>
+                </span>
                 <span
                   className={`text-[11px] tabular-nums ${
                     active ? 'text-orange-100' : 'text-stone-400'
