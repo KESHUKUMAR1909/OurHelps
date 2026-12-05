@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { getCopy } from '../i18n/translations';
-import ourhelpsLogo from '../assets/images/ourhelps-logo.png';
+import { OurHelpsLogo3D } from './OurHelpsLogo3D';
 
 export const Navbar: React.FC = () => {
   const {
@@ -139,13 +139,10 @@ export const Navbar: React.FC = () => {
         <button
           type="button"
           onClick={() => handleNav('/')}
-          className="flex items-center text-left whitespace-nowrap shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600 dark:bg-white/95 dark:px-2.5 dark:py-1"
+          aria-label="OURHELPS – Every Service, One Place."
+          className="flex items-center text-left whitespace-nowrap shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600"
         >
-          <img
-            src={ourhelpsLogo}
-            alt="OURHELPS – Every Service, One Place."
-            className="h-10 sm:h-11 w-auto object-contain"
-          />
+          <OurHelpsLogo3D size="md" />
         </button>
 
         {/* Desktop Links */}

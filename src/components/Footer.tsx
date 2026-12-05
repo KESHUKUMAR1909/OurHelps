@@ -2,7 +2,7 @@ import React from 'react';
 import { Mail, MapPin, Phone } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { getCopy } from '../i18n/translations';
-import ourhelpsLogo from '../assets/images/ourhelps-logo.png';
+import { OurHelpsLogo3D } from './OurHelpsLogo3D';
 
 export const Footer: React.FC = () => {
   const { lang, navigate } = useApp();
@@ -16,13 +16,10 @@ export const Footer: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/')}
-              className="inline-flex items-center rounded-xl dark:bg-white/95 dark:px-3 dark:py-1.5"
+              aria-label="OURHELPS – Every Service, One Place."
+              className="inline-flex items-center rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600"
             >
-              <img
-                src={ourhelpsLogo}
-                alt="OURHELPS – Every Service, One Place."
-                className="h-11 w-auto object-contain"
-              />
+              <OurHelpsLogo3D size="md" />
             </button>
             <p className="mt-3 text-sm leading-relaxed text-stone-600 dark:text-stone-400">
               {t.tagline}
