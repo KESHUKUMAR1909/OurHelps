@@ -11,6 +11,16 @@ import { useApp } from '../context/AppContext';
 import { AdMedia } from './AdMedia';
 
 const POPUP_DISMISSED_KEY = 'ourhelps_ad_popup_dismissed';
+const FIRST_OPEN_SHOWN_KEY = 'ourhelps_ad_first_open_shown';
+
+function pickRandomIndex(length: number, excludeIndex?: number): number {
+  if (length <= 1) return 0;
+  let next = Math.floor(Math.random() * length);
+  if (excludeIndex !== undefined && next === excludeIndex) {
+    next = (next + 1 + Math.floor(Math.random() * (length - 1))) % length;
+  }
+  return next;
+}
 
 export const AdPopupModal: React.FC = () => {
   const { lang, bootstrap, navigate, currentPath } = useApp();
@@ -40,7 +50,25 @@ export const AdPopupModal: React.FC = () => {
     }
 
     const timer = setTimeout(() => {
-      setActiveIndex(0);
+      let alreadySeenFirst = false;
+      try {
+        alreadySeenFirst = sessionStorage.getItem(FIRST_OPEN_SHOWN_KEY) === '1';
+      } catch {
+        alreadySeenFirst = false;
+      }
+
+      if (!alreadySeenFirst) {
+        // First open: always show highest-priority element (index 0 in 1..10 sorted array)
+        setActiveIndex(0);
+        try {
+          sessionStorage.setItem(FIRST_OPEN_SHOWN_KEY, '1');
+        } catch {
+          // ignore
+        }
+      } else {
+        // Subsequent opens: pick a random advertisement
+        setActiveIndex(pickRandomIndex(ads.length));
+      }
       setOpen(true);
     }, 850);
 
@@ -52,7 +80,7 @@ export const AdPopupModal: React.FC = () => {
   useEffect(() => {
     if (!open || ads.length <= 1 || paused || activeAdIsVideo) return;
     const timer = setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % ads.length);
+      setActiveIndex((prev) => pickRandomIndex(ads.length, prev));
     }, 6000);
     return () => clearInterval(timer);
   }, [open, ads.length, paused, activeAdIsVideo]);
@@ -99,7 +127,22 @@ export const AdPopupModal: React.FC = () => {
         <button
           type="button"
           onClick={() => {
-            setActiveIndex(0);
+            let alreadySeenFirst = false;
+            try {
+              alreadySeenFirst = sessionStorage.getItem(FIRST_OPEN_SHOWN_KEY) === '1';
+            } catch {
+              alreadySeenFirst = false;
+            }
+            if (!alreadySeenFirst) {
+              setActiveIndex(0);
+              try {
+                sessionStorage.setItem(FIRST_OPEN_SHOWN_KEY, '1');
+              } catch {
+                // ignore
+              }
+            } else {
+              setActiveIndex((prev) => pickRandomIndex(ads.length, prev));
+            }
             setOpen(true);
           }}
           className="fixed bottom-5 left-5 z-40 inline-flex items-center gap-2 rounded-full border border-orange-200 bg-white/95 px-3.5 py-2 text-xs font-extrabold text-orange-700 shadow-lg backdrop-blur-sm hover:bg-orange-50 hover:scale-105 transition-all dark:border-orange-800/70 dark:bg-[#131720]/95 dark:text-orange-400"
@@ -222,8 +265,8 @@ export const AdPopupModal: React.FC = () => {
 
                     <button
                       type="button"
-                      onClick={() => setActiveIndex((prev) => (prev + 1) % ads.length)}
-                      aria-label="Next advertisement"
+                      onClick={() => setActiveIndex((prev) => pickRandomIndex(ads.length, prev))}
+                      aria-label="Next random advertisement"
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-stone-200 text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"
                     >
                       <ChevronRight className="h-4 w-4" />

@@ -1394,7 +1394,7 @@ app.post('/api/admin/ads', requireAdmin, async (req, res) => {
     const parsedPriority = Number(priority);
     const safePriority =
       Number.isFinite(parsedPriority) && parsedPriority >= 1
-        ? Math.min(Math.round(parsedPriority), 999)
+        ? Math.min(Math.max(Math.round(parsedPriority), 1), 10)
         : 1;
     const cols = await getCollections();
     const id = await getNextSequence('advertisements');
@@ -1429,7 +1429,7 @@ app.patch('/api/admin/ads/:id', requireAdmin, async (req, res) => {
     if (body.priority !== undefined) {
       const p = Number(body.priority);
       if (Number.isFinite(p) && p >= 1) {
-        updates.priority = Math.min(Math.round(p), 999);
+        updates.priority = Math.min(Math.max(Math.round(p), 1), 10);
       }
     }
     if (typeof body.titleEn === 'string' && body.titleEn.trim()) {

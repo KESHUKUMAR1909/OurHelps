@@ -1333,7 +1333,7 @@ export const AdminDashboardPage: React.FC = () => {
                       Manage Promotional Banners & Priority Popup Ads
                     </h2>
                     <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
-                      Active ads appear in the homepage popup & promotional banners ordered by Priority (1 = highest shown first).
+                      Set Priority 1–10 (1 = highest). First visit shows the top-priority ad; subsequent opens and rotations show random ads from the array.
                     </p>
                   </div>
                 </div>
@@ -1419,11 +1419,11 @@ export const AdminDashboardPage: React.FC = () => {
                     <input
                       type="number"
                       min={1}
-                      max={999}
+                      max={10}
                       value={adPriority}
                       onChange={(e) => setAdPriority(e.target.value)}
-                      placeholder="Priority (1 = Top)"
-                      title="Priority (1 = Highest)"
+                      placeholder="Priority (1–10)"
+                      title="Priority 1 (Highest) to 10 (Lowest)"
                       className="h-10 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 text-sm dark:border-stone-700 dark:bg-[#0B0E14]"
                     />
                     <select
@@ -1532,9 +1532,10 @@ export const AdminDashboardPage: React.FC = () => {
                           </span>
                           <button
                             type="button"
-                            title="Lower priority (larger number)"
+                            title="Lower priority (toward 10)"
+                            disabled={(ad.priority ?? 10) >= 10}
                             onClick={async () => {
-                              const nextP = (ad.priority ?? 10) + 1;
+                              const nextP = Math.min(10, (ad.priority ?? 10) + 1);
                               await authFetch(`/api/admin/ads/${ad.id}`, {
                                 method: 'PATCH',
                                 body: JSON.stringify({ priority: nextP }),
@@ -1542,7 +1543,7 @@ export const AdminDashboardPage: React.FC = () => {
                               loadTabData();
                               refreshBootstrap();
                             }}
-                            className="px-1.5 py-0.5 font-bold text-stone-700 hover:text-orange-600 dark:text-stone-300"
+                            className="px-1.5 py-0.5 font-bold text-stone-700 hover:text-orange-600 disabled:opacity-35 dark:text-stone-300"
                           >
                             ▼
                           </button>
