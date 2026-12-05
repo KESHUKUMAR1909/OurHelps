@@ -13,6 +13,7 @@ import { LoginPage } from './pages/LoginPage';
 import { CustomerDashboardPage } from './pages/CustomerDashboardPage';
 import { ProfessionalDashboardPage } from './pages/ProfessionalDashboardPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { AdvertiseBusinessPage } from './pages/AdvertiseBusinessPage';
 import {
   AboutPage,
   ContactPage,
@@ -43,6 +44,7 @@ const AppRouter: React.FC = () => {
     if (cleanPath === '/customer-dashboard') return <CustomerDashboardPage />;
     if (cleanPath === '/professional-dashboard') return <ProfessionalDashboardPage />;
     if (cleanPath === '/admin') return <AdminDashboardPage />;
+    if (cleanPath === '/advertise') return <AdvertiseBusinessPage />;
     if (cleanPath === '/about') return <AboutPage />;
     if (cleanPath === '/jobs') return <JobsPage />;
     if (cleanPath === '/contact') return <ContactPage />;

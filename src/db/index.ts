@@ -168,6 +168,29 @@ export interface AdvertisementDoc {
   createdAt: Date;
 }
 
+export interface AdRequestDoc {
+  id: number;
+  businessName: string;
+  contactName: string;
+  phone: string;
+  email: string;
+  city: string;
+  adTitleEn: string;
+  adTitleHi: string;
+  adSubtitleEn: string;
+  adSubtitleHi: string;
+  targetUrl: string;
+  placement: string;
+  preferredPriority: number;
+  durationPlan: string;
+  imageUrl?: string;
+  videoUrl?: string;
+  notes: string;
+  status: 'pending' | 'approved' | 'rejected';
+  publishedAdId?: number;
+  createdAt: Date;
+}
+
 export interface JobDoc {
   id: number;
   titleEn: string;
@@ -236,6 +259,8 @@ async function initIndexes(db: Db) {
     db.collection('siteContent').createIndex({ key: 1 }, { unique: true }),
     db.collection('advertisements').createIndex({ id: 1 }, { unique: true }),
     db.collection('advertisements').createIndex({ isActive: 1, priority: 1, id: -1 }),
+    db.collection('adRequests').createIndex({ id: 1 }, { unique: true }),
+    db.collection('adRequests').createIndex({ status: 1, createdAt: -1 }),
     db.collection('jobs').createIndex({ id: 1 }, { unique: true }),
     db.collection('jobs').createIndex({ isActive: 1, city: 1 }),
     db.collection('jobApplications').createIndex({ id: 1 }, { unique: true }),
@@ -296,6 +321,7 @@ export async function getCollections() {
     contactMessages: db.collection<ContactMessageDoc>('contactMessages') as Collection<ContactMessageDoc>,
     siteContent: db.collection<SiteContentDoc>('siteContent') as Collection<SiteContentDoc>,
     advertisements: db.collection<AdvertisementDoc>('advertisements') as Collection<AdvertisementDoc>,
+    adRequests: db.collection<AdRequestDoc>('adRequests') as Collection<AdRequestDoc>,
     jobs: db.collection<JobDoc>('jobs') as Collection<JobDoc>,
     jobApplications: db.collection<JobApplicationDoc>('jobApplications') as Collection<JobApplicationDoc>,
   };

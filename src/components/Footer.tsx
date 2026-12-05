@@ -92,6 +92,11 @@ export const Footer: React.FC = () => {
                 </button>
               </li>
               <li>
+                <button type="button" onClick={() => navigate('/advertise')} className="hover:text-orange-600 dark:hover:text-orange-400">
+                  {lang === 'hi' ? 'व्यापार का विज्ञापन दें' : 'Get Your Business Advertised'}
+                </button>
+              </li>
+              <li>
                 <button type="button" onClick={() => navigate('/professional-dashboard')} className="hover:text-orange-600 dark:hover:text-orange-400">
                   {t.nav.proDash}
                 </button>

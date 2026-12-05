@@ -132,6 +132,27 @@ interface AdminAd {
   isActive: boolean;
 }
 
+interface AdminAdRequest {
+  id: number;
+  businessName: string;
+  contactName: string;
+  phone: string;
+  email: string;
+  city: string;
+  adTitleEn: string;
+  adSubtitleEn: string;
+  targetUrl: string;
+  placement: string;
+  preferredPriority: number;
+  durationPlan: string;
+  imageUrl?: string;
+  videoUrl?: string;
+  notes: string;
+  status: 'pending' | 'approved' | 'rejected';
+  publishedAdId?: number;
+  createdAt: string;
+}
+
 interface AdminJob {
   id: number;
   titleEn: string;
@@ -172,6 +193,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [enquiriesList, setEnquiriesList] = useState<AdminEnquiry[]>([]);
   const [contactsList, setContactsList] = useState<AdminContact[]>([]);
   const [adsList, setAdsList] = useState<AdminAd[]>([]);
+  const [adRequestsList, setAdRequestsList] = useState<AdminAdRequest[]>([]);
   const [jobsList, setJobsList] = useState<AdminJob[]>([]);
 
   // Job Create Form
@@ -271,8 +293,12 @@ export const AdminDashboardPage: React.FC = () => {
         const j1 = await authFetch('/api/admin/jobs');
         if (j1.ok) setJobsList(await j1.json());
       } else if (tab === 'content') {
-        const res = await authFetch('/api/admin/ads');
+        const [res, reqRes] = await Promise.all([
+          authFetch('/api/admin/ads'),
+          authFetch('/api/admin/ad-requests'),
+        ]);
         if (res.ok) setAdsList(await res.json());
+        if (reqRes.ok) setAdRequestsList(await reqRes.json());
       }
     } catch (error) {
       console.error('Admin fetch error:', error);
@@ -1581,6 +1607,127 @@ export const AdminDashboardPage: React.FC = () => {
                     </div>
                   ))}
                 </div>
+              </div>
+
+              <div className="rounded-2xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-[#131720]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-base font-extrabold text-stone-950 dark:text-white">
+                      Business Advertisement Submissions ({adRequestsList.length})
+                    </h2>
+                    <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
+                      Approve a business ad request to publish it automatically into live priority advertisements.
+                    </p>
+                  </div>
+                </div>
+
+                {adRequestsList.length === 0 ? (
+                  <p className="mt-4 text-xs text-stone-500 dark:text-stone-400">
+                    No business advertisement requests submitted yet.
+                  </p>
+                ) : (
+                  <div className="mt-4 space-y-3">
+                    {adRequestsList.map((reqItem) => (
+                      <div
+                        key={reqItem.id}
+                        className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-stone-100 bg-[#FAF8F5] p-3.5 text-xs dark:border-stone-800 dark:bg-[#0B0E14]"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-stone-950 dark:text-white">
+                              {reqItem.businessName}
+                            </span>
+                            <span className="rounded-md bg-orange-100 px-2 py-0.5 font-mono-num text-[10px] font-extrabold text-orange-800 dark:bg-orange-950/70 dark:text-orange-300">
+                              Priority #{reqItem.preferredPriority} · {reqItem.durationPlan}
+                            </span>
+                            <span
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                reqItem.status === 'approved'
+                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                  : reqItem.status === 'rejected'
+                                    ? 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300'
+                                    : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                              }`}
+                            >
+                              {reqItem.status}
+                            </span>
+                            {reqItem.videoUrl && (
+                              <span className="rounded-md bg-purple-100 px-2 py-0.5 text-[10px] font-bold uppercase text-purple-800 dark:bg-purple-950/60 dark:text-purple-300">
+                                HAS VIDEO
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-semibold text-stone-800 dark:text-stone-200">
+                            {reqItem.adTitleEn}
+                          </p>
+                          <p className="text-stone-600 dark:text-stone-400">
+                            {reqItem.adSubtitleEn}
+                          </p>
+                          <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                            Contact: {reqItem.contactName} ({reqItem.phone}) · {reqItem.city}
+                            {reqItem.notes ? ` · Note: ${reqItem.notes}` : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {reqItem.status !== 'approved' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const res = await authFetch(`/api/admin/ad-requests/${reqItem.id}`, {
+                                    method: 'PATCH',
+                                    body: JSON.stringify({
+                                      status: 'approved',
+                                      priority: reqItem.preferredPriority,
+                                    }),
+                                  });
+                                  if (res.ok) {
+                                    showToast('Ad approved & published live!');
+                                    loadTabData();
+                                    refreshBootstrap();
+                                  }
+                                } catch {
+                                  showToast('Could not approve request', 'error');
+                                }
+                              }}
+                              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                            >
+                              Approve & Publish
+                            </button>
+                          )}
+                          {reqItem.status === 'pending' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await authFetch(`/api/admin/ad-requests/${reqItem.id}`, {
+                                  method: 'PATCH',
+                                  body: JSON.stringify({ status: 'rejected' }),
+                                });
+                                loadTabData();
+                              }}
+                              className="rounded-lg bg-stone-200 px-2.5 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-300 dark:bg-stone-800 dark:text-stone-300"
+                            >
+                              Reject
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await authFetch(`/api/admin/ad-requests/${reqItem.id}`, {
+                                method: 'DELETE',
+                              });
+                              loadTabData();
+                            }}
+                            className="text-red-600 hover:underline dark:text-red-400"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

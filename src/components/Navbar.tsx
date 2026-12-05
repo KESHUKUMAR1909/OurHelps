@@ -4,6 +4,7 @@ import {
   Globe,
   LogOut,
   MapPin,
+  Megaphone,
   Menu,
   Moon,
   Phone,
@@ -168,6 +169,23 @@ export const Navbar: React.FC = () => {
 
         {/* Right Actions */}
         <div className="flex items-center gap-2 shrink-0">
+          {/* Get Business Advertised CTA */}
+          <button
+            type="button"
+            onClick={() => handleNav('/advertise')}
+            className={`hidden md:inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+              basePath === '/advertise'
+                ? 'border-amber-500 bg-amber-500 text-white shadow-sm'
+                : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950'
+            }`}
+          >
+            <Megaphone className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">
+              {lang === 'hi' ? 'व्यापार विज्ञापन' : 'Advertise Business'}
+            </span>
+            <span className="xl:hidden">{lang === 'hi' ? 'विज्ञापन' : 'Advertise'}</span>
+          </button>
+
           {/* Free Listing CTA */}
           <button
             type="button"
@@ -336,6 +354,15 @@ export const Navbar: React.FC = () => {
                 {item.label}
               </button>
             ))}
+
+            <button
+              type="button"
+              onClick={() => handleNav('/advertise')}
+              className="mt-1 flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-left text-sm font-bold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+            >
+              <Megaphone className="h-4 w-4" />
+              <span>{lang === 'hi' ? 'अपने व्यापार का विज्ञापन दें' : 'Get Your Business Advertised'}</span>
+            </button>
 
             <button
               type="button"

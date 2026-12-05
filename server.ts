@@ -1494,6 +1494,160 @@ app.delete('/api/admin/ads/:id', requireAdmin, async (req, res) => {
   }
 });
 
+// ---------- BUSINESS ADVERTISEMENT REQUESTS ----------
+
+app.post('/api/ad-requests', async (req, res) => {
+  try {
+    const clientIp = req.ip || 'unknown';
+    if (!checkRateLimit(`adreq:${clientIp}`, 15)) {
+      return res.status(429).json({ error: 'Too many requests. Please wait a minute and try again.' });
+    }
+    const body = req.body || {};
+    const businessName = String(body.businessName || '').trim();
+    const contactName = String(body.contactName || '').trim();
+    const phone = String(body.phone || '').trim();
+    const email = String(body.email || '').trim();
+    const city = String(body.city || '').trim();
+    const adTitleEn = String(body.adTitleEn || '').trim();
+    const adTitleHi = String(body.adTitleHi || adTitleEn).trim();
+    const adSubtitleEn = String(body.adSubtitleEn || '').trim();
+    const adSubtitleHi = String(body.adSubtitleHi || adSubtitleEn).trim();
+    const targetUrl = String(body.targetUrl || '/find').trim();
+    const placement = String(body.placement || 'popup_banner').trim();
+    const durationPlan = String(body.durationPlan || '15 Days').trim();
+    const notes = String(body.notes || '').trim();
+    const cleanImage = typeof body.imageUrl === 'string' ? body.imageUrl.trim() : '';
+    const cleanVideo = typeof body.videoUrl === 'string' ? body.videoUrl.trim() : '';
+
+    if (!businessName || !contactName || !phone || !city || !adTitleEn || !adSubtitleEn) {
+      return res.status(400).json({
+        error: 'Business name, contact person, phone, city, ad title, and ad description are required.',
+      });
+    }
+    if (cleanImage && !isValidImageUrl(cleanImage)) {
+      return res.status(400).json({ error: 'Invalid banner image URL.' });
+    }
+    if (cleanVideo && !isValidVideoUrl(cleanVideo)) {
+      return res.status(400).json({ error: 'Invalid video URL (or uploaded video exceeds 3 MB).' });
+    }
+
+    const parsedPriority = Number(body.preferredPriority);
+    const preferredPriority =
+      Number.isFinite(parsedPriority) && parsedPriority >= 1
+        ? Math.min(Math.max(Math.round(parsedPriority), 1), 10)
+        : 3;
+
+    const cols = await getCollections();
+    const id = await getNextSequence('adRequests');
+    const created = {
+      id,
+      businessName,
+      contactName,
+      phone,
+      email,
+      city,
+      adTitleEn,
+      adTitleHi,
+      adSubtitleEn,
+      adSubtitleHi,
+      targetUrl,
+      placement,
+      preferredPriority,
+      durationPlan,
+      ...(cleanImage ? { imageUrl: cleanImage } : {}),
+      ...(cleanVideo ? { videoUrl: cleanVideo } : {}),
+      notes,
+      status: 'pending' as const,
+      createdAt: new Date(),
+    };
+    await cols.adRequests.insertOne(created);
+    res.status(201).json(created);
+  } catch (error) {
+    console.error('Business ad request submit error:', error);
+    res.status(500).json({ error: 'Could not submit advertisement request.' });
+  }
+});
+
+app.get('/api/admin/ad-requests', requireAdmin, async (_req, res) => {
+  try {
+    const cols = await getCollections();
+    const rows = await cols.adRequests.find({}).sort({ createdAt: -1 }).toArray();
+    res.json(rows.map(({ _id, ...r }) => r));
+  } catch (error) {
+    console.error('Admin ad requests fetch error:', error);
+    res.status(500).json({ error: 'Failed to load business advertisement requests.' });
+  }
+});
+
+app.patch('/api/admin/ad-requests/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { status, priority } = req.body || {};
+    if (!['pending', 'approved', 'rejected'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status value.' });
+    }
+
+    const cols = await getCollections();
+    const existing = await cols.adRequests.findOne({ id });
+    if (!existing) {
+      return res.status(404).json({ error: 'Advertisement request not found.' });
+    }
+
+    let publishedAdId = existing.publishedAdId;
+    if (status === 'approved' && !publishedAdId) {
+      const adId = await getNextSequence('advertisements');
+      const parsedP = Number(priority ?? existing.preferredPriority);
+      const safePriority =
+        Number.isFinite(parsedP) && parsedP >= 1
+          ? Math.min(Math.max(Math.round(parsedP), 1), 10)
+          : 3;
+
+      await cols.advertisements.insertOne({
+        id: adId,
+        titleEn: existing.adTitleEn,
+        titleHi: existing.adTitleHi || existing.adTitleEn,
+        subtitleEn: existing.adSubtitleEn,
+        subtitleHi: existing.adSubtitleHi || existing.adSubtitleEn,
+        placement: existing.placement || 'popup_banner',
+        targetUrl: existing.targetUrl || '/find',
+        priority: safePriority,
+        ...(existing.imageUrl ? { imageUrl: existing.imageUrl } : {}),
+        ...(existing.videoUrl ? { videoUrl: existing.videoUrl } : {}),
+        isActive: true,
+        createdAt: new Date(),
+      });
+      publishedAdId = adId;
+    }
+
+    const updated = await cols.adRequests.findOneAndUpdate(
+      { id },
+      {
+        $set: {
+          status,
+          ...(publishedAdId ? { publishedAdId } : {}),
+        },
+      },
+      { returnDocument: 'after' }
+    );
+    res.json(updated);
+  } catch (error) {
+    console.error('Admin ad request update error:', error);
+    res.status(500).json({ error: 'Failed to update business advertisement request.' });
+  }
+});
+
+app.delete('/api/admin/ad-requests/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const cols = await getCollections();
+    await cols.adRequests.deleteOne({ id });
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Admin ad request delete error:', error);
+    res.status(500).json({ error: 'Failed to delete business advertisement request.' });
+  }
+});
+
 // ---------- JOBS & CAREERS ROUTES ----------
 
 function escapeJobRegex(value: string): string {

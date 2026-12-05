@@ -10,7 +10,6 @@ import {
 import { useApp } from '../context/AppContext';
 import { AdMedia } from './AdMedia';
 
-const POPUP_DISMISSED_KEY = 'ourhelps_ad_popup_dismissed';
 const FIRST_OPEN_SHOWN_KEY = 'ourhelps_ad_first_open_shown';
 
 function pickRandomIndex(length: number, excludeIndex?: number): number {
@@ -25,6 +24,7 @@ function pickRandomIndex(length: number, excludeIndex?: number): number {
 export const AdPopupModal: React.FC = () => {
   const { lang, bootstrap, navigate, currentPath } = useApp();
   const [open, setOpen] = useState(false);
+  const [dismissedInSession, setDismissedInSession] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
@@ -36,23 +36,15 @@ export const AdPopupModal: React.FC = () => {
   }, [bootstrap]);
 
   useEffect(() => {
-    if (ads.length === 0) return;
-    // Do not interrupt admin/login workflows with the promotional popup
+    if (ads.length === 0 || dismissedInSession) return;
+    // Do not interrupt admin/login/advertise submission screens
     const cleanPath = currentPath.split('?')[0];
-    if (cleanPath === '/admin' || cleanPath === '/login') return;
-
-    try {
-      if (sessionStorage.getItem(POPUP_DISMISSED_KEY) === '1') {
-        return;
-      }
-    } catch {
-      // ignore
-    }
+    if (cleanPath === '/admin' || cleanPath === '/login' || cleanPath === '/advertise') return;
 
     const timer = setTimeout(() => {
       let alreadySeenFirst = false;
       try {
-        alreadySeenFirst = sessionStorage.getItem(FIRST_OPEN_SHOWN_KEY) === '1';
+        alreadySeenFirst = localStorage.getItem(FIRST_OPEN_SHOWN_KEY) === '1';
       } catch {
         alreadySeenFirst = false;
       }
@@ -61,19 +53,19 @@ export const AdPopupModal: React.FC = () => {
         // First open: always show highest-priority element (index 0 in 1..10 sorted array)
         setActiveIndex(0);
         try {
-          sessionStorage.setItem(FIRST_OPEN_SHOWN_KEY, '1');
+          localStorage.setItem(FIRST_OPEN_SHOWN_KEY, '1');
         } catch {
           // ignore
         }
       } else {
-        // Subsequent opens: pick a random advertisement
+        // Subsequent opens / refreshes: pick a random advertisement
         setActiveIndex(pickRandomIndex(ads.length));
       }
       setOpen(true);
-    }, 850);
+    }, 600);
 
     return () => clearTimeout(timer);
-  }, [ads.length, currentPath]);
+  }, [ads.length, currentPath, dismissedInSession]);
 
   const activeAdIsVideo = Boolean(ads[activeIndex >= ads.length ? 0 : activeIndex]?.videoUrl);
 
@@ -103,11 +95,7 @@ export const AdPopupModal: React.FC = () => {
 
   const handleDismiss = () => {
     setOpen(false);
-    try {
-      sessionStorage.setItem(POPUP_DISMISSED_KEY, '1');
-    } catch {
-      // ignore
-    }
+    setDismissedInSession(true);
   };
 
   const handleAction = () => {
@@ -127,22 +115,8 @@ export const AdPopupModal: React.FC = () => {
         <button
           type="button"
           onClick={() => {
-            let alreadySeenFirst = false;
-            try {
-              alreadySeenFirst = sessionStorage.getItem(FIRST_OPEN_SHOWN_KEY) === '1';
-            } catch {
-              alreadySeenFirst = false;
-            }
-            if (!alreadySeenFirst) {
-              setActiveIndex(0);
-              try {
-                sessionStorage.setItem(FIRST_OPEN_SHOWN_KEY, '1');
-              } catch {
-                // ignore
-              }
-            } else {
-              setActiveIndex((prev) => pickRandomIndex(ads.length, prev));
-            }
+            setDismissedInSession(false);
+            setActiveIndex((prev) => pickRandomIndex(ads.length, prev));
             setOpen(true);
           }}
           className="fixed bottom-5 left-5 z-40 inline-flex items-center gap-2 rounded-full border border-orange-200 bg-white/95 px-3.5 py-2 text-xs font-extrabold text-orange-700 shadow-lg backdrop-blur-sm hover:bg-orange-50 hover:scale-105 transition-all dark:border-orange-800/70 dark:bg-[#131720]/95 dark:text-orange-400"
@@ -155,7 +129,7 @@ export const AdPopupModal: React.FC = () => {
       {/* Priority Advertisement Popup Modal */}
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/65 p-4 backdrop-blur-sm"
           onClick={handleDismiss}
         >
           <div
@@ -194,7 +168,7 @@ export const AdPopupModal: React.FC = () => {
               type="button"
               onClick={handleDismiss}
               aria-label="Close advertisement popup"
-              className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-stone-950/60 text-white hover:bg-stone-950/85 transition-colors"
+              className="absolute right-3.5 top-3.5 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-stone-950/60 text-white hover:bg-stone-950/85 transition-colors"
             >
               <X className="h-4 w-4" />
             </button>
