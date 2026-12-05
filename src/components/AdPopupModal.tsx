@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { AdMedia } from './AdMedia';
 
 const POPUP_DISMISSED_KEY = 'ourhelps_ad_popup_dismissed';
 
@@ -46,13 +47,15 @@ export const AdPopupModal: React.FC = () => {
     return () => clearTimeout(timer);
   }, [ads.length, currentPath]);
 
+  const activeAdIsVideo = Boolean(ads[activeIndex >= ads.length ? 0 : activeIndex]?.videoUrl);
+
   useEffect(() => {
-    if (!open || ads.length <= 1 || paused) return;
+    if (!open || ads.length <= 1 || paused || activeAdIsVideo) return;
     const timer = setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % ads.length);
     }, 6000);
     return () => clearInterval(timer);
-  }, [open, ads.length, paused]);
+  }, [open, ads.length, paused, activeAdIsVideo]);
 
   useEffect(() => {
     if (!open) return;
@@ -121,16 +124,14 @@ export const AdPopupModal: React.FC = () => {
             onMouseLeave={() => setPaused(false)}
             className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-2xl dark:border-stone-800 dark:bg-[#131720]"
           >
-            {/* Top visual header / optional ad image */}
-            {currentAd.imageUrl ? (
-              <div className="relative h-48 w-full overflow-hidden bg-stone-900">
-                <img
-                  src={currentAd.imageUrl}
-                  alt={lang === 'hi' ? currentAd.titleHi : currentAd.titleEn}
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-stone-950/75 via-transparent to-stone-950/30" />
-              </div>
+            {/* Top visual header / optional ad video or image */}
+            {currentAd.videoUrl || currentAd.imageUrl ? (
+              <AdMedia
+                videoUrl={currentAd.videoUrl}
+                imageUrl={currentAd.imageUrl}
+                title={lang === 'hi' ? currentAd.titleHi : currentAd.titleEn}
+                className="h-56 w-full"
+              />
             ) : (
               <div className="relative overflow-hidden bg-gradient-to-r from-orange-600 via-amber-500 to-teal-700 px-6 py-6 text-white">
                 <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/15 blur-xl" />

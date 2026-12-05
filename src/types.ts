@@ -35,6 +35,7 @@ export interface Advertisement {
   targetUrl: string;
   priority: number;
   imageUrl?: string;
+  videoUrl?: string;
   isActive: boolean;
 }
 

@@ -163,6 +163,7 @@ export interface AdvertisementDoc {
   targetUrl: string;
   priority?: number;
   imageUrl?: string;
+  videoUrl?: string;
   isActive: boolean;
   createdAt: Date;
 }

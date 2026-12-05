@@ -128,6 +128,7 @@ interface AdminAd {
   targetUrl: string;
   priority?: number;
   imageUrl?: string;
+  videoUrl?: string;
   isActive: boolean;
 }
 
@@ -207,6 +208,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [adPriority, setAdPriority] = useState('1');
   const [adPlacement, setAdPlacement] = useState('popup_banner');
   const [adImageUrl, setAdImageUrl] = useState('');
+  const [adVideoUrl, setAdVideoUrl] = useState('');
 
   useEffect(() => {
     if (bootstrap?.categories.length && newOccCatId === 0) {
@@ -1349,6 +1351,7 @@ export const AdminDashboardPage: React.FC = () => {
                         priority: Number(adPriority) || 1,
                         placement: adPlacement,
                         imageUrl: adImageUrl.trim(),
+                        videoUrl: adVideoUrl.trim(),
                       }),
                     });
                     if (res.ok) {
@@ -1357,6 +1360,7 @@ export const AdminDashboardPage: React.FC = () => {
                       setAdSubEn('');
                       setAdSubHi('');
                       setAdImageUrl('');
+                      setAdVideoUrl('');
                       setAdPriority('1');
                       showToast('Advertisement added');
                       loadTabData();
@@ -1435,6 +1439,40 @@ export const AdminDashboardPage: React.FC = () => {
                     placeholder="Optional Ad Image URL (https://...)"
                     className="h-10 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 text-sm dark:border-stone-700 dark:bg-[#0B0E14]"
                   />
+                  <input
+                    type="url"
+                    value={adVideoUrl}
+                    onChange={(e) => setAdVideoUrl(e.target.value)}
+                    placeholder="Optional Video URL (.mp4 / YouTube / Vimeo)"
+                    className="h-10 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 text-sm dark:border-stone-700 dark:bg-[#0B0E14]"
+                  />
+                  <label className="flex h-10 cursor-pointer items-center justify-between rounded-xl border border-dashed border-stone-300 bg-[#FAF8F5] px-3 text-xs font-semibold text-stone-600 hover:border-orange-400 dark:border-stone-700 dark:bg-[#0B0E14] dark:text-stone-300">
+                    <span className="truncate">
+                      {adVideoUrl.startsWith('data:video/')
+                        ? 'Video file attached'
+                        : 'Or Upload MP4/WebM Video (<= 3 MB)'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm,video/ogg"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (file.size > 3 * 1024 * 1024) {
+                          showToast('Video file must be under 3 MB (or paste an MP4/YouTube URL)', 'error');
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            setAdVideoUrl(reader.result);
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
                   <button
                     type="submit"
                     className="h-10 rounded-xl bg-orange-600 px-5 text-sm font-bold text-white hover:bg-orange-700"
@@ -1457,6 +1495,11 @@ export const AdminDashboardPage: React.FC = () => {
                           <span className="rounded-md bg-stone-200/80 px-2 py-0.5 text-[10px] font-bold uppercase text-stone-700 dark:bg-stone-800 dark:text-stone-300">
                             {ad.placement.replace(/_/g, ' ')}
                           </span>
+                          {ad.videoUrl && (
+                            <span className="rounded-md bg-purple-100 px-2 py-0.5 text-[10px] font-bold uppercase text-purple-800 dark:bg-purple-950/60 dark:text-purple-300">
+                              VIDEO AD
+                            </span>
+                          )}
                         </div>
                         <p className="mt-1 font-bold text-stone-900 dark:text-white">{ad.titleEn}</p>
                         <p className="text-stone-500 dark:text-stone-400">{ad.subtitleEn}</p>

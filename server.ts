@@ -65,6 +65,19 @@ function isValidImageUrl(url: string): boolean {
   }
 }
 
+function isValidVideoUrl(url: string): boolean {
+  if (!url) return true;
+  if (url.startsWith('data:video/')) {
+    return url.length <= 4_500_000;
+  }
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return url.startsWith('/');
+  }
+}
+
 function setSessionCookie(res: express.Response, token: string) {
   res.cookie('ourhelps_token', token, {
     httpOnly: true,
@@ -1365,6 +1378,7 @@ app.post('/api/admin/ads', requireAdmin, async (req, res) => {
       targetUrl,
       priority,
       imageUrl,
+      videoUrl,
     } = req.body || {};
     if (!titleEn || !titleHi || !subtitleEn || !subtitleHi) {
       return res.status(400).json({ error: 'All bilingual fields are required' });
@@ -1372,6 +1386,10 @@ app.post('/api/admin/ads', requireAdmin, async (req, res) => {
     const cleanImage = typeof imageUrl === 'string' ? imageUrl.trim() : '';
     if (cleanImage && !isValidImageUrl(cleanImage)) {
       return res.status(400).json({ error: 'Invalid advertisement image URL.' });
+    }
+    const cleanVideo = typeof videoUrl === 'string' ? videoUrl.trim() : '';
+    if (cleanVideo && !isValidVideoUrl(cleanVideo)) {
+      return res.status(400).json({ error: 'Invalid advertisement video URL (or video file exceeds 3 MB).' });
     }
     const parsedPriority = Number(priority);
     const safePriority =
@@ -1390,6 +1408,7 @@ app.post('/api/admin/ads', requireAdmin, async (req, res) => {
       targetUrl: String(targetUrl || '/find').trim(),
       priority: safePriority,
       ...(cleanImage ? { imageUrl: cleanImage } : {}),
+      ...(cleanVideo ? { videoUrl: cleanVideo } : {}),
       isActive: true,
       createdAt: new Date(),
     };
@@ -1437,6 +1456,13 @@ app.patch('/api/admin/ads/:id', requireAdmin, async (req, res) => {
         return res.status(400).json({ error: 'Invalid advertisement image URL.' });
       }
       updates.imageUrl = cleanImg;
+    }
+    if (typeof body.videoUrl === 'string') {
+      const cleanVid = body.videoUrl.trim();
+      if (cleanVid && !isValidVideoUrl(cleanVid)) {
+        return res.status(400).json({ error: 'Invalid advertisement video URL (or video file exceeds 3 MB).' });
+      }
+      updates.videoUrl = cleanVid;
     }
 
     if (Object.keys(updates).length === 0) {

@@ -17,6 +17,7 @@ import { getCopy } from '../i18n/translations';
 import { SearchBar } from '../components/SearchBar';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { ProfessionalCard } from '../components/ProfessionalCard';
+import { AdMedia } from '../components/AdMedia';
 import { ProfessionalSummary } from '../types';
 import imgEducationTraining from '../assets/images/category_education_training.jpg';
 import imgJobSeeker from '../assets/images/category_job_seeker.jpg';
@@ -644,8 +645,8 @@ export const HomePage: React.FC = () => {
 
           {/* Admin-Managed Promotional Banner */}
           {primaryBanner && (
-            <div className="mt-12 flex flex-col items-start justify-between gap-6 rounded-3xl bg-stone-900 p-7 text-white sm:flex-row sm:items-center sm:p-10 dark:bg-gradient-to-r dark:from-stone-900 dark:to-[#1B2230] dark:border dark:border-stone-800">
-              <div className="max-w-2xl">
+            <div className="mt-12 flex flex-col items-start justify-between gap-6 rounded-3xl bg-stone-900 p-7 text-white lg:flex-row lg:items-center sm:p-10 dark:bg-gradient-to-r dark:from-stone-900 dark:to-[#1B2230] dark:border dark:border-stone-800">
+              <div className="max-w-2xl flex-1">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-600/20 px-3 py-1 text-xs font-bold text-orange-400">
                   <Wrench className="h-3.5 w-3.5" />
                   <span>{lang === 'hi' ? 'सेवा प्रदाताओं के लिए' : 'FOR SERVICE PROVIDERS'}</span>
@@ -656,14 +657,23 @@ export const HomePage: React.FC = () => {
                 <p className="mt-2 text-sm text-stone-300 sm:text-base">
                   {lang === 'hi' ? primaryBanner.subtitleHi : primaryBanner.subtitleEn}
                 </p>
+                <button
+                  type="button"
+                  onClick={() => navigate(primaryBanner.targetUrl || '/register-professional')}
+                  className="mt-5 rounded-xl bg-orange-600 px-6 py-3.5 text-sm font-bold text-white hover:bg-orange-700 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {lang === 'hi' ? 'अभी जुड़ें' : 'Register Your Service'}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => navigate(primaryBanner.targetUrl || '/register-professional')}
-                className="rounded-xl bg-orange-600 px-6 py-3.5 text-sm font-bold text-white hover:bg-orange-700 transition-colors whitespace-nowrap shrink-0"
-              >
-                {lang === 'hi' ? 'अभी जुड़ें' : 'Register Your Service'}
-              </button>
+
+              {(primaryBanner.videoUrl || primaryBanner.imageUrl) && (
+                <AdMedia
+                  videoUrl={primaryBanner.videoUrl}
+                  imageUrl={primaryBanner.imageUrl}
+                  title={lang === 'hi' ? primaryBanner.titleHi : primaryBanner.titleEn}
+                  className="h-48 w-full rounded-2xl border border-stone-700/70 lg:w-80 shrink-0"
+                />
+              )}
             </div>
           )}
         </div>
