@@ -1340,34 +1340,38 @@ export const AdminDashboardPage: React.FC = () => {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    const res = await authFetch('/api/admin/ads', {
-                      method: 'POST',
-                      body: JSON.stringify({
-                        titleEn: adTitleEn,
-                        titleHi: adTitleHi,
-                        subtitleEn: adSubEn,
-                        subtitleHi: adSubHi,
-                        targetUrl: adUrl,
-                        priority: Number(adPriority) || 1,
-                        placement: adPlacement,
-                        imageUrl: adImageUrl.trim(),
-                        videoUrl: adVideoUrl.trim(),
-                      }),
-                    });
-                    if (res.ok) {
-                      setAdTitleEn('');
-                      setAdTitleHi('');
-                      setAdSubEn('');
-                      setAdSubHi('');
-                      setAdImageUrl('');
-                      setAdVideoUrl('');
-                      setAdPriority('1');
-                      showToast('Advertisement added');
-                      loadTabData();
-                      refreshBootstrap();
-                    } else {
-                      const err = await res.json().catch(() => ({}));
-                      showToast(err.error || 'Could not add advertisement', 'error');
+                    try {
+                      const res = await authFetch('/api/admin/ads', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          titleEn: adTitleEn,
+                          titleHi: adTitleHi,
+                          subtitleEn: adSubEn,
+                          subtitleHi: adSubHi,
+                          targetUrl: adUrl,
+                          priority: Number(adPriority) || 1,
+                          placement: adPlacement,
+                          imageUrl: adImageUrl.trim(),
+                          videoUrl: adVideoUrl.trim(),
+                        }),
+                      });
+                      if (res.ok) {
+                        setAdTitleEn('');
+                        setAdTitleHi('');
+                        setAdSubEn('');
+                        setAdSubHi('');
+                        setAdImageUrl('');
+                        setAdVideoUrl('');
+                        setAdPriority('1');
+                        showToast('Advertisement added');
+                        loadTabData();
+                        refreshBootstrap();
+                      } else {
+                        const err = await res.json().catch(() => ({}));
+                        showToast(err.error || 'Could not add advertisement', 'error');
+                      }
+                    } catch {
+                      showToast('Cannot reach backend server right now — please wait 2s and retry.', 'error');
                     }
                   }}
                   className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"
@@ -1433,14 +1437,14 @@ export const AdminDashboardPage: React.FC = () => {
                     </select>
                   </div>
                   <input
-                    type="url"
+                    type="text"
                     value={adImageUrl}
                     onChange={(e) => setAdImageUrl(e.target.value)}
-                    placeholder="Optional Ad Image URL (https://...)"
+                    placeholder="Optional Ad Image URL (https://... or /banner.jpg)"
                     className="h-10 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 text-sm dark:border-stone-700 dark:bg-[#0B0E14]"
                   />
                   <input
-                    type="url"
+                    type="text"
                     value={adVideoUrl}
                     onChange={(e) => setAdVideoUrl(e.target.value)}
                     placeholder="Optional Video URL (.mp4 / YouTube / Vimeo)"
