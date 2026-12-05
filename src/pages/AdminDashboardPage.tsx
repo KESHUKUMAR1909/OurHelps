@@ -126,6 +126,8 @@ interface AdminAd {
   subtitleHi: string;
   placement: string;
   targetUrl: string;
+  priority?: number;
+  imageUrl?: string;
   isActive: boolean;
 }
 
@@ -202,6 +204,9 @@ export const AdminDashboardPage: React.FC = () => {
   const [adSubEn, setAdSubEn] = useState('');
   const [adSubHi, setAdSubHi] = useState('');
   const [adUrl, setAdUrl] = useState('/register-professional');
+  const [adPriority, setAdPriority] = useState('1');
+  const [adPlacement, setAdPlacement] = useState('popup_banner');
+  const [adImageUrl, setAdImageUrl] = useState('');
 
   useEffect(() => {
     if (bootstrap?.categories.length && newOccCatId === 0) {
@@ -1320,9 +1325,16 @@ export const AdminDashboardPage: React.FC = () => {
               </form>
 
               <div className="rounded-2xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-[#131720]">
-                <h2 className="font-display text-base font-extrabold text-stone-950 dark:text-white">
-                  Manage Promotional Banners
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-base font-extrabold text-stone-950 dark:text-white">
+                      Manage Promotional Banners & Priority Popup Ads
+                    </h2>
+                    <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
+                      Active ads appear in the homepage popup & promotional banners ordered by Priority (1 = highest shown first).
+                    </p>
+                  </div>
+                </div>
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
@@ -1334,6 +1346,9 @@ export const AdminDashboardPage: React.FC = () => {
                         subtitleEn: adSubEn,
                         subtitleHi: adSubHi,
                         targetUrl: adUrl,
+                        priority: Number(adPriority) || 1,
+                        placement: adPlacement,
+                        imageUrl: adImageUrl.trim(),
                       }),
                     });
                     if (res.ok) {
@@ -1341,9 +1356,14 @@ export const AdminDashboardPage: React.FC = () => {
                       setAdTitleHi('');
                       setAdSubEn('');
                       setAdSubHi('');
+                      setAdImageUrl('');
+                      setAdPriority('1');
                       showToast('Advertisement added');
                       loadTabData();
                       refreshBootstrap();
+                    } else {
+                      const err = await res.json().catch(() => ({}));
+                      showToast(err.error || 'Could not add advertisement', 'error');
                     }
                   }}
                   className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"
@@ -1387,11 +1407,39 @@ export const AdminDashboardPage: React.FC = () => {
                     placeholder="Target Route (e.g. /register-professional)"
                     className="h-10 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 text-sm dark:border-stone-700 dark:bg-[#0B0E14]"
                   />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={999}
+                      value={adPriority}
+                      onChange={(e) => setAdPriority(e.target.value)}
+                      placeholder="Priority (1 = Top)"
+                      title="Priority (1 = Highest)"
+                      className="h-10 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 text-sm dark:border-stone-700 dark:bg-[#0B0E14]"
+                    />
+                    <select
+                      value={adPlacement}
+                      onChange={(e) => setAdPlacement(e.target.value)}
+                      className="h-10 rounded-xl border border-stone-200 bg-[#FAF8F5] px-2.5 text-sm dark:border-stone-700 dark:bg-[#0B0E14]"
+                    >
+                      <option value="popup_banner">Popup & Banner</option>
+                      <option value="homepage_banner">Homepage Banner</option>
+                      <option value="directory_spotlight">Spotlight Ad</option>
+                    </select>
+                  </div>
+                  <input
+                    type="url"
+                    value={adImageUrl}
+                    onChange={(e) => setAdImageUrl(e.target.value)}
+                    placeholder="Optional Ad Image URL (https://...)"
+                    className="h-10 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 text-sm dark:border-stone-700 dark:bg-[#0B0E14]"
+                  />
                   <button
                     type="submit"
-                    className="h-10 rounded-xl bg-orange-600 px-5 text-sm font-bold text-white"
+                    className="h-10 rounded-xl bg-orange-600 px-5 text-sm font-bold text-white hover:bg-orange-700"
                   >
-                    Create Banner
+                    Create Advertisement
                   </button>
                 </form>
 
@@ -1401,11 +1449,57 @@ export const AdminDashboardPage: React.FC = () => {
                       key={ad.id}
                       className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-100 bg-[#FAF8F5] p-3 text-xs dark:border-stone-800 dark:bg-[#0B0E14]"
                     >
-                      <div>
-                        <p className="font-bold text-stone-900 dark:text-white">{ad.titleEn}</p>
-                        <p className="text-stone-500">{ad.subtitleEn}</p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-orange-100 px-2 py-0.5 font-mono-num text-[11px] font-extrabold text-orange-800 dark:bg-orange-950/70 dark:text-orange-300">
+                            Priority #{ad.priority ?? 10}
+                          </span>
+                          <span className="rounded-md bg-stone-200/80 px-2 py-0.5 text-[10px] font-bold uppercase text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                            {ad.placement.replace(/_/g, ' ')}
+                          </span>
+                        </div>
+                        <p className="mt-1 font-bold text-stone-900 dark:text-white">{ad.titleEn}</p>
+                        <p className="text-stone-500 dark:text-stone-400">{ad.subtitleEn}</p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-1.5 py-0.5 dark:border-stone-700 dark:bg-stone-900">
+                          <button
+                            type="button"
+                            title="Higher priority (smaller number)"
+                            disabled={(ad.priority ?? 10) <= 1}
+                            onClick={async () => {
+                              const nextP = Math.max(1, (ad.priority ?? 10) - 1);
+                              await authFetch(`/api/admin/ads/${ad.id}`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ priority: nextP }),
+                              });
+                              loadTabData();
+                              refreshBootstrap();
+                            }}
+                            className="px-1.5 py-0.5 font-bold text-stone-700 hover:text-orange-600 disabled:opacity-35 dark:text-stone-300"
+                          >
+                            ▲
+                          </button>
+                          <span className="px-1 font-mono-num font-bold text-stone-800 dark:text-stone-200">
+                            #{ad.priority ?? 10}
+                          </span>
+                          <button
+                            type="button"
+                            title="Lower priority (larger number)"
+                            onClick={async () => {
+                              const nextP = (ad.priority ?? 10) + 1;
+                              await authFetch(`/api/admin/ads/${ad.id}`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ priority: nextP }),
+                              });
+                              loadTabData();
+                              refreshBootstrap();
+                            }}
+                            className="px-1.5 py-0.5 font-bold text-stone-700 hover:text-orange-600 dark:text-stone-300"
+                          >
+                            ▼
+                          </button>
+                        </div>
                         <button
                           type="button"
                           onClick={async () => {
@@ -1418,8 +1512,8 @@ export const AdminDashboardPage: React.FC = () => {
                           }}
                           className={`rounded-lg px-2.5 py-1 font-bold ${
                             ad.isActive
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-stone-200 text-stone-700'
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                              : 'bg-stone-200 text-stone-700 dark:bg-stone-800 dark:text-stone-400'
                           }`}
                         >
                           {ad.isActive ? 'Active' : 'Paused'}
@@ -1431,7 +1525,7 @@ export const AdminDashboardPage: React.FC = () => {
                             loadTabData();
                             refreshBootstrap();
                           }}
-                          className="text-red-600 hover:underline"
+                          className="text-red-600 hover:underline dark:text-red-400"
                         >
                           Delete
                         </button>

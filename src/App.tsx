@@ -2,6 +2,7 @@ import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
+import { AdPopupModal } from './components/AdPopupModal';
 import { HomePage } from './pages/HomePage';
 import { FindProfessionalsPage } from './pages/FindProfessionalsPage';
 import { AllOccupationsPage } from './pages/AllOccupationsPage';
@@ -57,6 +58,7 @@ const AppRouter: React.FC = () => {
       <Navbar />
       <main className="flex-1">{renderPage()}</main>
       <Footer />
+      <AdPopupModal />
 
       {toast && (
         <div

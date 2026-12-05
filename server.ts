@@ -1340,8 +1340,14 @@ app.put('/api/admin/content', requireAdmin, async (req, res) => {
 app.get('/api/admin/ads', requireAdmin, async (_req, res) => {
   try {
     const cols = await getCollections();
-    const rows = await cols.advertisements.find({}).sort({ id: -1 }).toArray();
-    res.json(rows.map(({ _id, ...a }) => a));
+    const rows = await cols.advertisements.find({}).sort({ priority: 1, id: -1 }).toArray();
+    const normalized = rows
+      .map(({ _id, ...a }) => ({
+        ...a,
+        priority: typeof a.priority === 'number' ? a.priority : 10,
+      }))
+      .sort((a, b) => a.priority - b.priority || b.id - a.id);
+    res.json(normalized);
   } catch (error) {
     console.error('Admin ads fetch error:', error);
     res.status(500).json({ error: 'Failed to load advertisements.' });
@@ -1350,10 +1356,28 @@ app.get('/api/admin/ads', requireAdmin, async (_req, res) => {
 
 app.post('/api/admin/ads', requireAdmin, async (req, res) => {
   try {
-    const { titleEn, titleHi, subtitleEn, subtitleHi, placement, targetUrl } = req.body || {};
+    const {
+      titleEn,
+      titleHi,
+      subtitleEn,
+      subtitleHi,
+      placement,
+      targetUrl,
+      priority,
+      imageUrl,
+    } = req.body || {};
     if (!titleEn || !titleHi || !subtitleEn || !subtitleHi) {
       return res.status(400).json({ error: 'All bilingual fields are required' });
     }
+    const cleanImage = typeof imageUrl === 'string' ? imageUrl.trim() : '';
+    if (cleanImage && !isValidImageUrl(cleanImage)) {
+      return res.status(400).json({ error: 'Invalid advertisement image URL.' });
+    }
+    const parsedPriority = Number(priority);
+    const safePriority =
+      Number.isFinite(parsedPriority) && parsedPriority >= 1
+        ? Math.min(Math.round(parsedPriority), 999)
+        : 1;
     const cols = await getCollections();
     const id = await getNextSequence('advertisements');
     const created = {
@@ -1362,8 +1386,10 @@ app.post('/api/admin/ads', requireAdmin, async (req, res) => {
       titleHi: String(titleHi).trim(),
       subtitleEn: String(subtitleEn).trim(),
       subtitleHi: String(subtitleHi).trim(),
-      placement: String(placement || 'homepage_banner').trim(),
+      placement: String(placement || 'popup_banner').trim(),
       targetUrl: String(targetUrl || '/find').trim(),
+      priority: safePriority,
+      ...(cleanImage ? { imageUrl: cleanImage } : {}),
       isActive: true,
       createdAt: new Date(),
     };
@@ -1378,16 +1404,54 @@ app.post('/api/admin/ads', requireAdmin, async (req, res) => {
 app.patch('/api/admin/ads/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const isActive = Boolean(req.body?.isActive);
+    const body = req.body || {};
+    const updates: Record<string, unknown> = {};
+    if (typeof body.isActive === 'boolean') updates.isActive = body.isActive;
+    if (body.priority !== undefined) {
+      const p = Number(body.priority);
+      if (Number.isFinite(p) && p >= 1) {
+        updates.priority = Math.min(Math.round(p), 999);
+      }
+    }
+    if (typeof body.titleEn === 'string' && body.titleEn.trim()) {
+      updates.titleEn = body.titleEn.trim();
+    }
+    if (typeof body.titleHi === 'string' && body.titleHi.trim()) {
+      updates.titleHi = body.titleHi.trim();
+    }
+    if (typeof body.subtitleEn === 'string' && body.subtitleEn.trim()) {
+      updates.subtitleEn = body.subtitleEn.trim();
+    }
+    if (typeof body.subtitleHi === 'string' && body.subtitleHi.trim()) {
+      updates.subtitleHi = body.subtitleHi.trim();
+    }
+    if (typeof body.placement === 'string' && body.placement.trim()) {
+      updates.placement = body.placement.trim();
+    }
+    if (typeof body.targetUrl === 'string' && body.targetUrl.trim()) {
+      updates.targetUrl = body.targetUrl.trim();
+    }
+    if (typeof body.imageUrl === 'string') {
+      const cleanImg = body.imageUrl.trim();
+      if (cleanImg && !isValidImageUrl(cleanImg)) {
+        return res.status(400).json({ error: 'Invalid advertisement image URL.' });
+      }
+      updates.imageUrl = cleanImg;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No valid advertisement updates provided.' });
+    }
+
     const cols = await getCollections();
     const updated = await cols.advertisements.findOneAndUpdate(
       { id },
-      { $set: { isActive } },
+      { $set: updates },
       { returnDocument: 'after' }
     );
     res.json(updated);
   } catch (error) {
-    console.error('Admin ad toggle error:', error);
+    console.error('Admin ad update error:', error);
     res.status(500).json({ error: 'Failed to update advertisement.' });
   }
 });

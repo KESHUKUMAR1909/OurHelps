@@ -25,6 +25,7 @@ import imgConstructionCraft from '../assets/images/category_construction_craft_1
 import imgHrCorporate from '../assets/images/category_hr_corporate.jpg';
 import imgHomeServices from '../assets/images/category_home_services_1795606910841.jpg';
 import imgMedicalCare from '../assets/images/category_medical_care_1795606911433.jpg';
+import heroBackdropBanner from '../assets/images/hero_india_professionals_1795606910070.jpg';
 
 const HERO_CATEGORY_SLIDES = [
   {
@@ -192,8 +193,19 @@ export const HomePage: React.FC = () => {
   return (
     <div>
       {/* Hero Section */}
-      <section className="relative overflow-hidden border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-[#10141C]">
-        <div className="bg-warm-grid absolute inset-0 pointer-events-none opacity-60" />
+      <section className="relative overflow-hidden border-b border-stone-200 bg-[#FFFDF9] dark:border-stone-800 dark:bg-[#10141C]">
+        {/* Soft Light Editorial Backdrop Banner */}
+        <div aria-hidden="true" className="absolute inset-0 pointer-events-none select-none">
+          <img
+            src={heroBackdropBanner}
+            alt=""
+            className="h-full w-full object-cover object-center opacity-22 sm:opacity-28 dark:opacity-15"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#FFFDF9]/94 via-white/84 to-orange-50/72 dark:from-[#0B0E14]/94 dark:via-[#10141C]/88 dark:to-[#131720]/84" />
+          <div className="absolute -top-24 left-1/4 h-72 w-72 rounded-full bg-orange-200/35 blur-3xl dark:bg-orange-600/10" />
+          <div className="absolute -bottom-24 right-1/4 h-80 w-80 rounded-full bg-amber-100/45 blur-3xl dark:bg-teal-600/10" />
+        </div>
+        <div className="bg-warm-grid absolute inset-0 pointer-events-none opacity-45" />
         <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
             {/* Left Column */}

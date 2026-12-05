@@ -33,6 +33,8 @@ export interface Advertisement {
   subtitleHi: string;
   placement: string;
   targetUrl: string;
+  priority: number;
+  imageUrl?: string;
   isActive: boolean;
 }
 

@@ -769,6 +769,19 @@ export async function ensureSeeded(): Promise<void> {
           }
         }
 
+        // Ensure any advertisements missing priority get an explicit numeric priority
+        const existingAds = await cols.advertisements.find({}).sort({ id: 1 }).toArray();
+        let nextAdPriority = 1;
+        for (const ad of existingAds) {
+          if (typeof ad.priority !== 'number') {
+            await cols.advertisements.updateOne(
+              { id: ad.id },
+              { $set: { priority: nextAdPriority } }
+            );
+          }
+          nextAdPriority += 1;
+        }
+
         // Ensure default admin account exists even if database was partially seeded
         const existingAdmin = await cols.users.findOne({ email: 'admin@ourhelps.com' });
         if (!existingAdmin) {
@@ -983,6 +996,7 @@ export async function ensureSeeded(): Promise<void> {
             '2 मिनट में अपनी सत्यापित OURHELPS.COM प्रोफ़ाइल बनाएं और अपने शहर के ग्राहकों से सीधे जुड़ें।',
           placement: 'homepage_banner',
           targetUrl: '/register-professional',
+          priority: 1,
           isActive: true,
         },
         {
@@ -994,6 +1008,7 @@ export async function ensureSeeded(): Promise<void> {
             'इलेक्ट्रीशियन, प्लंबर और एसी तकनीशियन की रेटिंग, अनुभव और विजिट शुल्क की तुलना करें।',
           placement: 'directory_spotlight',
           targetUrl: '/find?category=home-services',
+          priority: 2,
           isActive: true,
         },
       ];

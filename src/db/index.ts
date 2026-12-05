@@ -161,6 +161,8 @@ export interface AdvertisementDoc {
   subtitleHi: string;
   placement: string;
   targetUrl: string;
+  priority?: number;
+  imageUrl?: string;
   isActive: boolean;
   createdAt: Date;
 }
@@ -232,6 +234,7 @@ async function initIndexes(db: Db) {
     db.collection('siteContent').createIndex({ id: 1 }, { unique: true }),
     db.collection('siteContent').createIndex({ key: 1 }, { unique: true }),
     db.collection('advertisements').createIndex({ id: 1 }, { unique: true }),
+    db.collection('advertisements').createIndex({ isActive: 1, priority: 1, id: -1 }),
     db.collection('jobs').createIndex({ id: 1 }, { unique: true }),
     db.collection('jobs').createIndex({ isActive: 1, city: 1 }),
     db.collection('jobApplications').createIndex({ id: 1 }, { unique: true }),

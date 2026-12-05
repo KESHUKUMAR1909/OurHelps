@@ -36,7 +36,7 @@ export async function getBootstrapData() {
       cols.categories.find({}).sort({ sortOrder: 1, id: 1 }).toArray(),
       cols.occupations.find({}).sort({ nameEn: 1 }).toArray(),
       cols.siteContent.find({}).toArray(),
-      cols.advertisements.find({ isActive: true }).sort({ id: -1 }).toArray(),
+      cols.advertisements.find({ isActive: true }).sort({ priority: 1, id: -1 }).toArray(),
       cols.professionals
         .find(
           { status: 'approved' },
@@ -69,7 +69,12 @@ export async function getBootstrapData() {
     }
 
     const cleanOccupations = allOccupations.map(({ _id, ...o }) => o);
-    const cleanAds = activeAds.map(({ _id, ...a }) => a);
+    const cleanAds = activeAds
+      .map(({ _id, ...a }) => ({
+        ...a,
+        priority: typeof a.priority === 'number' ? a.priority : 10,
+      }))
+      .sort((a, b) => a.priority - b.priority || b.id - a.id);
     const cities = Array.from(citySet).sort();
 
     return {
