@@ -18,12 +18,19 @@ import { SearchBar } from '../components/SearchBar';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { ProfessionalCard } from '../components/ProfessionalCard';
 import { ProfessionalSummary } from '../types';
+import imgEducationTraining from '../assets/images/category_education_training.jpg';
+import imgJobSeeker from '../assets/images/category_job_seeker.jpg';
+import imgTechDigital from '../assets/images/category_tech_digital_1795606911567.jpg';
+import imgConstructionCraft from '../assets/images/category_construction_craft_1795606912005.jpg';
+import imgHrCorporate from '../assets/images/category_hr_corporate.jpg';
+import imgHomeServices from '../assets/images/category_home_services_1795606910841.jpg';
+import imgMedicalCare from '../assets/images/category_medical_care_1795606911433.jpg';
 
 const HERO_CATEGORY_SLIDES = [
   {
     slug: 'education-training',
     targetUrl: '/find?category=education-training',
-    image: '/src/assets/images/category_education_training.jpg',
+    image: imgEducationTraining,
     labelEn: 'Tutor',
     labelHi: 'ट्यूटर',
     titleEn: 'Home Tutors & Educators',
@@ -34,7 +41,7 @@ const HERO_CATEGORY_SLIDES = [
   {
     slug: 'job-seeker',
     targetUrl: '/jobs',
-    image: '/src/assets/images/category_job_seeker.jpg',
+    image: imgJobSeeker,
     labelEn: 'Jobs',
     labelHi: 'नौकरी',
     titleEn: 'Job Seekers & Careers',
@@ -45,7 +52,7 @@ const HERO_CATEGORY_SLIDES = [
   {
     slug: 'technology-digital',
     targetUrl: '/find?category=technology-digital',
-    image: '/src/assets/images/category_tech_digital_1795606911567.jpg',
+    image: imgTechDigital,
     labelEn: 'IT',
     labelHi: 'आईटी',
     titleEn: 'IT & Digital Experts',
@@ -56,7 +63,7 @@ const HERO_CATEGORY_SLIDES = [
   {
     slug: 'construction-labour',
     targetUrl: '/find?category=construction-labour',
-    image: '/src/assets/images/category_construction_craft_1795606912005.jpg',
+    image: imgConstructionCraft,
     labelEn: 'Build',
     labelHi: 'निर्माण',
     titleEn: 'Construction & Contractors',
@@ -67,7 +74,7 @@ const HERO_CATEGORY_SLIDES = [
   {
     slug: 'office-corporate',
     targetUrl: '/find?category=office-corporate',
-    image: '/src/assets/images/category_hr_corporate.jpg',
+    image: imgHrCorporate,
     labelEn: 'HR',
     labelHi: 'एचआर',
     titleEn: 'HR & Corporate Talent',
@@ -80,7 +87,7 @@ const HERO_CATEGORY_SLIDES = [
 const SPOTLIGHTS = [
   {
     slug: 'home-services',
-    image: '/src/assets/images/category_home_services_1795606910841.jpg',
+    image: imgHomeServices,
     titleEn: 'Home Repairs & Maintenance',
     titleHi: 'घरेलू मरम्मत एवं रखरखाव',
     descEn: 'Electricians, Plumbers, AC Technicians, Carpenters & Cooks.',
@@ -88,7 +95,7 @@ const SPOTLIGHTS = [
   },
   {
     slug: 'technology-digital',
-    image: '/src/assets/images/category_tech_digital_1795606911567.jpg',
+    image: imgTechDigital,
     titleEn: 'Technology & Digital Talent',
     titleHi: 'तकनीकी एवं डिजिटल सेवाएं',
     descEn: 'Web Developers, Graphic Designers, Computer Technicians & Marketers.',
@@ -96,7 +103,7 @@ const SPOTLIGHTS = [
   },
   {
     slug: 'medical-healthcare',
-    image: '/src/assets/images/category_medical_care_1795606911433.jpg',
+    image: imgMedicalCare,
     titleEn: 'Medical & Healthcare Support',
     titleHi: 'चिकित्सा एवं स्वास्थ्य देखभाल',
     descEn: 'Family Doctors, Nurses, Physiotherapists & Home Caregivers.',
@@ -104,7 +111,7 @@ const SPOTLIGHTS = [
   },
   {
     slug: 'construction-labour',
-    image: '/src/assets/images/category_construction_craft_1795606912005.jpg',
+    image: imgConstructionCraft,
     titleEn: 'Construction & Interior Craft',
     titleHi: 'निर्माण एवं इंटीरियर विशेषज्ञ',
     descEn: 'Architects, Civil Engineers, Interior Designers, Masons & Tile Fitters.',

@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { getCollections, getNextSequence } from './src/db/index.ts';
+import { getCollections, getNextSequence } from './src/db/index.js';
 import {
   getAdminOverview,
   getBootstrapData,
@@ -10,15 +10,15 @@ import {
   getSuggestions,
   getUserDashboardData,
   searchProfessionals,
-} from './src/db/queries.ts';
-import { ensureSeeded } from './src/db/seed.ts';
-import { hashPassword, signAuthToken, verifyPassword } from './src/lib/auth.ts';
+} from './src/db/queries.js';
+import { ensureSeeded } from './src/db/seed.js';
+import { hashPassword, signAuthToken, verifyPassword } from './src/lib/auth.js';
 import {
   AuthRequest,
   optionalAuth,
   requireAdmin,
   requireAuth,
-} from './src/middleware/auth.ts';
+} from './src/middleware/auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1827,4 +1827,9 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export { app };
+export default app;

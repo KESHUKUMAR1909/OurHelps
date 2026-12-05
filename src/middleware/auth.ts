@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { getCollections } from '../db/index.ts';
-import { verifyAuthToken } from '../lib/auth.ts';
+import { getCollections } from '../db/index.js';
+import { verifyAuthToken } from '../lib/auth.js';
 
 export interface DbUser {
   id: number;

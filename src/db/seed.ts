@@ -1,5 +1,5 @@
-import { getCollections, getNextSequence } from './index.ts';
-import { hashPassword } from '../lib/auth.ts';
+import { getCollections, getNextSequence } from './index.js';
+import { hashPassword } from '../lib/auth.js';
 
 interface SeedCategory {
   code: string;

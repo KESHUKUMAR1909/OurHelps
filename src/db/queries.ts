@@ -1,6 +1,6 @@
 import { Filter } from 'mongodb';
-import { getCollections, ProfessionalDoc } from './index.ts';
-import { ensureSeeded } from './seed.ts';
+import { getCollections, ProfessionalDoc } from './index.js';
+import { ensureSeeded } from './seed.js';
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
