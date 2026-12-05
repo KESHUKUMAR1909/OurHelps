@@ -1,26 +1,15 @@
-import { and, count, desc, eq, ilike, or, sql } from 'drizzle-orm';
-import { db } from './index.ts';
-import {
-  advertisements,
-  categories,
-  contactMessages,
-  enquiries,
-  favorites,
-  occupations,
-  professionals,
-  recentSearches,
-  reports,
-  reviews,
-  siteContent,
-  users,
-} from './schema.ts';
+import { Filter } from 'mongodb';
+import { getCollections, ProfessionalDoc } from './index.ts';
 import { ensureSeeded } from './seed.ts';
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 function parseSearchQuery(rawQuery: string, explicitCity: string) {
   let cleanQuery = rawQuery.trim();
   let inferredCity = explicitCity.trim();
 
-  // Handle patterns like "Electrician in Delhi" or "Plumber near Mumbai"
   if (!inferredCity && cleanQuery) {
     const match = cleanQuery.match(/^(.+?)\s+(?:in|at|near|में)\s+([a-zA-Z\u0900-\u097F\s]+)$/i);
     if (match) {
@@ -35,45 +24,32 @@ function parseSearchQuery(rawQuery: string, explicitCity: string) {
 export async function getBootstrapData() {
   try {
     await ensureSeeded();
+    const cols = await getCollections();
 
     const [
       allCategories,
       allOccupations,
       contentRows,
       activeAds,
-      approvedProsCount,
-      cityRows,
+      approvedPros,
     ] = await Promise.all([
-      db.select().from(categories).orderBy(categories.sortOrder, categories.id),
-      db.select().from(occupations).orderBy(occupations.nameEn),
-      db.select().from(siteContent),
-      db
-        .select()
-        .from(advertisements)
-        .where(eq(advertisements.isActive, true))
-        .orderBy(desc(advertisements.id)),
-      db
-        .select({ value: count() })
-        .from(professionals)
-        .where(eq(professionals.status, 'approved')),
-      db
-        .selectDistinct({ city: professionals.city })
-        .from(professionals)
-        .where(eq(professionals.status, 'approved')),
+      cols.categories.find({}).sort({ sortOrder: 1, id: 1 }).toArray(),
+      cols.occupations.find({}).sort({ nameEn: 1 }).toArray(),
+      cols.siteContent.find({}).toArray(),
+      cols.advertisements.find({ isActive: true }).sort({ id: -1 }).toArray(),
+      cols.professionals
+        .find(
+          { status: 'approved' },
+          { projection: { categoryId: 1, city: 1, _id: 0 } }
+        )
+        .toArray(),
     ]);
 
-    const proCountsByCat = await db
-      .select({
-        categoryId: professionals.categoryId,
-        count: count(),
-      })
-      .from(professionals)
-      .where(eq(professionals.status, 'approved'))
-      .groupBy(professionals.categoryId);
-
     const catProMap = new Map<number, number>();
-    for (const row of proCountsByCat) {
-      catProMap.set(row.categoryId, Number(row.count));
+    const citySet = new Set<string>();
+    for (const pro of approvedPros) {
+      catProMap.set(pro.categoryId, (catProMap.get(pro.categoryId) || 0) + 1);
+      if (pro.city) citySet.add(pro.city);
     }
 
     const occCountByCat = new Map<number, number>();
@@ -81,7 +57,7 @@ export async function getBootstrapData() {
       occCountByCat.set(occ.categoryId, (occCountByCat.get(occ.categoryId) || 0) + 1);
     }
 
-    const enrichedCategories = allCategories.map((cat) => ({
+    const enrichedCategories = allCategories.map(({ _id, ...cat }) => ({
       ...cat,
       occupationCount: occCountByCat.get(cat.id) || 0,
       professionalCount: catProMap.get(cat.id) || 0,
@@ -92,18 +68,22 @@ export async function getBootstrapData() {
       contentMap[item.key] = { en: item.valueEn, hi: item.valueHi };
     }
 
+    const cleanOccupations = allOccupations.map(({ _id, ...o }) => o);
+    const cleanAds = activeAds.map(({ _id, ...a }) => a);
+    const cities = Array.from(citySet).sort();
+
     return {
       categories: enrichedCategories,
-      occupations: allOccupations,
-      popularOccupations: allOccupations.filter((o) => o.isPopular),
+      occupations: cleanOccupations,
+      popularOccupations: cleanOccupations.filter((o) => o.isPopular),
       content: contentMap,
-      advertisements: activeAds,
-      cities: cityRows.map((c) => c.city).filter(Boolean).sort(),
+      advertisements: cleanAds,
+      cities,
       stats: {
         totalCategories: allCategories.length,
         totalOccupations: allOccupations.length,
-        totalProfessionals: Number(approvedProsCount[0]?.value || 0),
-        totalCities: cityRows.length,
+        totalProfessionals: approvedPros.length,
+        totalCities: cities.length,
       },
     };
   } catch (error) {
@@ -119,151 +99,179 @@ export interface SearchFilters {
   city?: string;
   pinCode?: string;
   verifiedOnly?: boolean;
+  featuredOnly?: boolean;
   minRating?: number;
+  minExperience?: number;
   sort?: string;
 }
 
 export async function searchProfessionals(filters: SearchFilters) {
   try {
     await ensureSeeded();
+    const cols = await getCollections();
 
     const { cleanQuery, inferredCity } = parseSearchQuery(
       filters.q || '',
       filters.city || ''
     );
 
-    const conditions = [eq(professionals.status, 'approved')];
+    const [allCategories, allOccupations] = await Promise.all([
+      cols.categories.find({}).toArray(),
+      cols.occupations.find({}).toArray(),
+    ]);
+
+    const catById = new Map(allCategories.map((c) => [c.id, c]));
+    const occById = new Map(allOccupations.map((o) => [o.id, o]));
+
+    const andConditions: Filter<ProfessionalDoc>[] = [{ status: 'approved' }];
 
     if (filters.verifiedOnly) {
-      conditions.push(eq(professionals.isVerified, true));
+      andConditions.push({ isVerified: true });
+    }
+
+    if (filters.featuredOnly) {
+      andConditions.push({ isFeatured: true });
     }
 
     if (filters.minRating && filters.minRating > 0) {
-      conditions.push(sql`${professionals.ratingAvg} >= ${filters.minRating}`);
+      andConditions.push({ ratingAvg: { $gte: filters.minRating } });
+    }
+
+    if (filters.minExperience && filters.minExperience > 0) {
+      andConditions.push({ experienceYears: { $gte: filters.minExperience } });
     }
 
     if (filters.pinCode && filters.pinCode.trim()) {
-      conditions.push(ilike(professionals.pinCode, `%${filters.pinCode.trim()}%`));
+      const pinRegex = new RegExp(escapeRegex(filters.pinCode.trim()), 'i');
+      andConditions.push({ pinCode: pinRegex });
     }
 
     if (inferredCity) {
-      const cityPattern = `%${inferredCity}%`;
-      conditions.push(
-        or(
-          ilike(professionals.city, cityPattern),
-          ilike(professionals.locality, cityPattern),
-          ilike(professionals.pinCode, cityPattern),
-          ilike(professionals.fullAddress, cityPattern)
-        )!
-      );
+      const cityRegex = new RegExp(escapeRegex(inferredCity), 'i');
+      andConditions.push({
+        $or: [
+          { city: cityRegex },
+          { locality: cityRegex },
+          { pinCode: cityRegex },
+          { fullAddress: cityRegex },
+        ],
+      });
     }
 
     if (filters.category && filters.category.trim()) {
-      const catVal = filters.category.trim();
-      const matchedCat = await db
-        .select({ id: categories.id })
-        .from(categories)
-        .where(
-          or(
-            eq(categories.slug, catVal),
-            ilike(categories.nameEn, catVal),
-            ilike(categories.nameHi, catVal)
-          )
-        )
-        .limit(1);
-
-      if (matchedCat.length > 0) {
-        conditions.push(eq(professionals.categoryId, matchedCat[0].id));
+      const catVal = filters.category.trim().toLowerCase();
+      const matchedCat = allCategories.find(
+        (c) =>
+          c.slug.toLowerCase() === catVal ||
+          c.nameEn.toLowerCase() === catVal ||
+          c.nameHi.toLowerCase() === catVal
+      );
+      if (matchedCat) {
+        andConditions.push({ categoryId: matchedCat.id });
       } else if (/^\d+$/.test(catVal)) {
-        conditions.push(eq(professionals.categoryId, Number(catVal)));
+        andConditions.push({ categoryId: Number(catVal) });
       }
     }
 
     if (filters.occupation && filters.occupation.trim()) {
-      const occVal = filters.occupation.trim();
-      const matchedOcc = await db
-        .select({ id: occupations.id })
-        .from(occupations)
-        .where(
-          or(
-            eq(occupations.slug, occVal),
-            ilike(occupations.nameEn, occVal),
-            ilike(occupations.nameHi, occVal)
-          )
-        )
-        .limit(1);
-
-      if (matchedOcc.length > 0) {
-        conditions.push(eq(professionals.occupationId, matchedOcc[0].id));
+      const occVal = filters.occupation.trim().toLowerCase();
+      const matchedOcc = allOccupations.find(
+        (o) =>
+          o.slug.toLowerCase() === occVal ||
+          o.nameEn.toLowerCase() === occVal ||
+          o.nameHi.toLowerCase() === occVal
+      );
+      if (matchedOcc) {
+        andConditions.push({ occupationId: matchedOcc.id });
       } else if (/^\d+$/.test(occVal)) {
-        conditions.push(eq(professionals.occupationId, Number(occVal)));
+        andConditions.push({ occupationId: Number(occVal) });
       }
     }
 
     if (cleanQuery) {
-      const pattern = `%${cleanQuery}%`;
-      conditions.push(
-        or(
-          ilike(professionals.fullName, pattern),
-          ilike(professionals.skills, pattern),
-          ilike(professionals.serviceDescription, pattern),
-          ilike(occupations.nameEn, pattern),
-          ilike(occupations.nameHi, pattern),
-          ilike(occupations.keywords, pattern),
-          ilike(categories.nameEn, pattern),
-          ilike(categories.nameHi, pattern),
-          ilike(professionals.city, pattern),
-          ilike(professionals.locality, pattern),
-          ilike(professionals.pinCode, pattern)
-        )!
-      );
+      const qRegex = new RegExp(escapeRegex(cleanQuery), 'i');
+      const matchingCatIds = allCategories
+        .filter((c) => qRegex.test(c.nameEn) || qRegex.test(c.nameHi))
+        .map((c) => c.id);
+      const matchingOccIds = allOccupations
+        .filter(
+          (o) =>
+            qRegex.test(o.nameEn) ||
+            qRegex.test(o.nameHi) ||
+            qRegex.test(o.keywords)
+        )
+        .map((o) => o.id);
+
+      const orClauses: Filter<ProfessionalDoc>[] = [
+        { fullName: qRegex },
+        { skills: qRegex },
+        { serviceDescription: qRegex },
+        { city: qRegex },
+        { locality: qRegex },
+        { pinCode: qRegex },
+      ];
+      if (matchingOccIds.length > 0) {
+        orClauses.push({ occupationId: { $in: matchingOccIds } });
+      }
+      if (matchingCatIds.length > 0) {
+        orClauses.push({ categoryId: { $in: matchingCatIds } });
+      }
+      andConditions.push({ $or: orClauses });
     }
 
-    let orderClause = [desc(professionals.isFeatured), desc(professionals.ratingAvg), desc(professionals.experienceYears)];
+    let sortSpec: Record<string, 1 | -1> = {
+      isFeatured: -1,
+      ratingAvg: -1,
+      experienceYears: -1,
+    };
     if (filters.sort === 'experience') {
-      orderClause = [desc(professionals.experienceYears), desc(professionals.ratingAvg)];
+      sortSpec = { experienceYears: -1, ratingAvg: -1 };
     } else if (filters.sort === 'newest') {
-      orderClause = [desc(professionals.createdAt)];
+      sortSpec = { createdAt: -1 };
     }
 
-    const rows = await db
-      .select({
-        id: professionals.id,
-        fullName: professionals.fullName,
-        photoUrl: professionals.photoUrl,
-        city: professionals.city,
-        locality: professionals.locality,
-        pinCode: professionals.pinCode,
-        experienceYears: professionals.experienceYears,
-        skills: professionals.skills,
-        qualification: professionals.qualification,
-        serviceDescription: professionals.serviceDescription,
-        expectedCharges: professionals.expectedCharges,
-        workingHours: professionals.workingHours,
-        mobile: professionals.mobile,
-        whatsapp: professionals.whatsapp,
-        email: professionals.email,
-        isVerified: professionals.isVerified,
-        isFeatured: professionals.isFeatured,
-        ratingAvg: professionals.ratingAvg,
-        reviewCount: professionals.reviewCount,
-        occupationId: professionals.occupationId,
-        occupationSlug: occupations.slug,
-        occupationNameEn: occupations.nameEn,
-        occupationNameHi: occupations.nameHi,
-        categoryId: professionals.categoryId,
-        categorySlug: categories.slug,
-        categoryNameEn: categories.nameEn,
-        categoryNameHi: categories.nameHi,
-      })
-      .from(professionals)
-      .innerJoin(occupations, eq(professionals.occupationId, occupations.id))
-      .innerJoin(categories, eq(professionals.categoryId, categories.id))
-      .where(and(...conditions))
-      .orderBy(...orderClause)
-      .limit(60);
+    const rows = await cols.professionals
+      .find({ $and: andConditions })
+      .sort(sortSpec)
+      .limit(60)
+      .toArray();
 
-    return rows;
+    return rows.map((p) => {
+      const occ = occById.get(p.occupationId);
+      const cat = catById.get(p.categoryId);
+      return {
+        id: p.id,
+        fullName: p.fullName,
+        photoUrl: p.photoUrl,
+        city: p.city,
+        locality: p.locality,
+        pinCode: p.pinCode,
+        experienceYears: p.experienceYears,
+        skills: p.skills,
+        qualification: p.qualification,
+        serviceDescription: p.serviceDescription,
+        expectedCharges: p.expectedCharges,
+        workingHours: p.workingHours,
+        serviceModes: p.serviceModes || 'On-Site / Home Visit',
+        languagesSpoken: p.languagesSpoken || 'Hindi, English',
+        isAvailable: p.isAvailable !== false,
+        mobile: p.mobile,
+        whatsapp: p.whatsapp,
+        email: p.email,
+        isVerified: p.isVerified,
+        isFeatured: p.isFeatured,
+        ratingAvg: p.ratingAvg,
+        reviewCount: p.reviewCount,
+        occupationId: p.occupationId,
+        occupationSlug: occ?.slug || '',
+        occupationNameEn: occ?.nameEn || '',
+        occupationNameHi: occ?.nameHi || '',
+        categoryId: p.categoryId,
+        categorySlug: cat?.slug || '',
+        categoryNameEn: cat?.nameEn || '',
+        categoryNameHi: cat?.nameHi || '',
+      };
+    });
   } catch (error) {
     console.error('Database search failed:', error);
     throw new Error('Failed to search professionals.', { cause: error });
@@ -273,64 +281,62 @@ export async function searchProfessionals(filters: SearchFilters) {
 export async function getProfessionalById(id: number) {
   try {
     await ensureSeeded();
+    const cols = await getCollections();
 
-    const rows = await db
-      .select({
-        id: professionals.id,
-        userId: professionals.userId,
-        fullName: professionals.fullName,
-        photoUrl: professionals.photoUrl,
-        mobile: professionals.mobile,
-        whatsapp: professionals.whatsapp,
-        email: professionals.email,
-        city: professionals.city,
-        locality: professionals.locality,
-        fullAddress: professionals.fullAddress,
-        pinCode: professionals.pinCode,
-        experienceYears: professionals.experienceYears,
-        skills: professionals.skills,
-        qualification: professionals.qualification,
-        serviceDescription: professionals.serviceDescription,
-        expectedCharges: professionals.expectedCharges,
-        workingHours: professionals.workingHours,
-        status: professionals.status,
-        isVerified: professionals.isVerified,
-        isFeatured: professionals.isFeatured,
-        ratingAvg: professionals.ratingAvg,
-        reviewCount: professionals.reviewCount,
-        createdAt: professionals.createdAt,
-        occupationId: professionals.occupationId,
-        occupationSlug: occupations.slug,
-        occupationNameEn: occupations.nameEn,
-        occupationNameHi: occupations.nameHi,
-        categoryId: professionals.categoryId,
-        categorySlug: categories.slug,
-        categoryNameEn: categories.nameEn,
-        categoryNameHi: categories.nameHi,
-      })
-      .from(professionals)
-      .innerJoin(occupations, eq(professionals.occupationId, occupations.id))
-      .innerJoin(categories, eq(professionals.categoryId, categories.id))
-      .where(eq(professionals.id, id))
-      .limit(1);
+    const pro = await cols.professionals.findOne({ id });
+    if (!pro) return null;
 
-    if (rows.length === 0) return null;
-
-    const proReviews = await db
-      .select({
-        id: reviews.id,
-        customerName: reviews.customerName,
-        rating: reviews.rating,
-        comment: reviews.comment,
-        createdAt: reviews.createdAt,
-      })
-      .from(reviews)
-      .where(and(eq(reviews.professionalId, id), eq(reviews.status, 'published')))
-      .orderBy(desc(reviews.createdAt));
+    const [occ, cat, proReviews] = await Promise.all([
+      cols.occupations.findOne({ id: pro.occupationId }),
+      cols.categories.findOne({ id: pro.categoryId }),
+      cols.reviews
+        .find({ professionalId: id, status: 'published' })
+        .sort({ createdAt: -1 })
+        .toArray(),
+    ]);
 
     return {
-      ...rows[0],
-      reviews: proReviews,
+      id: pro.id,
+      userId: pro.userId,
+      fullName: pro.fullName,
+      photoUrl: pro.photoUrl,
+      mobile: pro.mobile,
+      whatsapp: pro.whatsapp,
+      email: pro.email,
+      city: pro.city,
+      locality: pro.locality,
+      fullAddress: pro.fullAddress,
+      pinCode: pro.pinCode,
+      experienceYears: pro.experienceYears,
+      skills: pro.skills,
+      qualification: pro.qualification,
+      serviceDescription: pro.serviceDescription,
+      expectedCharges: pro.expectedCharges,
+      workingHours: pro.workingHours,
+      serviceModes: pro.serviceModes || 'On-Site / Home Visit',
+      languagesSpoken: pro.languagesSpoken || 'Hindi, English',
+      isAvailable: pro.isAvailable !== false,
+      status: pro.status,
+      isVerified: pro.isVerified,
+      isFeatured: pro.isFeatured,
+      ratingAvg: pro.ratingAvg,
+      reviewCount: pro.reviewCount,
+      createdAt: pro.createdAt,
+      occupationId: pro.occupationId,
+      occupationSlug: occ?.slug || '',
+      occupationNameEn: occ?.nameEn || '',
+      occupationNameHi: occ?.nameHi || '',
+      categoryId: pro.categoryId,
+      categorySlug: cat?.slug || '',
+      categoryNameEn: cat?.nameEn || '',
+      categoryNameHi: cat?.nameHi || '',
+      reviews: proReviews.map((r) => ({
+        id: r.id,
+        customerName: r.customerName,
+        rating: r.rating,
+        comment: r.comment,
+        createdAt: r.createdAt,
+      })),
     };
   } catch (error) {
     console.error('Failed to get professional details:', error);
@@ -346,68 +352,60 @@ export async function getSuggestions(q: string) {
       return { occupations: [], cities: [], professionals: [] };
     }
 
-    const pattern = `%${term}%`;
+    const cols = await getCollections();
+    const regex = new RegExp(escapeRegex(term), 'i');
 
-    const [matchedOccs, matchedPros, matchedCities] = await Promise.all([
-      db
-        .select({
-          id: occupations.id,
-          slug: occupations.slug,
-          nameEn: occupations.nameEn,
-          nameHi: occupations.nameHi,
-          categoryId: occupations.categoryId,
+    const [matchedOccs, allOccs, approvedPros] = await Promise.all([
+      cols.occupations
+        .find({
+          $or: [{ nameEn: regex }, { nameHi: regex }, { keywords: regex }],
         })
-        .from(occupations)
-        .where(
-          or(
-            ilike(occupations.nameEn, pattern),
-            ilike(occupations.nameHi, pattern),
-            ilike(occupations.keywords, pattern)
-          )
-        )
-        .limit(8),
-      db
-        .select({
-          id: professionals.id,
-          fullName: professionals.fullName,
-          city: professionals.city,
-          occupationNameEn: occupations.nameEn,
-          occupationNameHi: occupations.nameHi,
-        })
-        .from(professionals)
-        .innerJoin(occupations, eq(professionals.occupationId, occupations.id))
-        .where(
-          and(
-            eq(professionals.status, 'approved'),
-            or(
-              ilike(professionals.fullName, pattern),
-              ilike(professionals.skills, pattern),
-              ilike(occupations.nameEn, pattern),
-              ilike(occupations.nameHi, pattern)
-            )
-          )
-        )
-        .limit(5),
-      db
-        .selectDistinct({ city: professionals.city })
-        .from(professionals)
-        .where(
-          and(
-            eq(professionals.status, 'approved'),
-            or(
-              ilike(professionals.city, pattern),
-              ilike(professionals.locality, pattern),
-              ilike(professionals.pinCode, pattern)
-            )
-          )
-        )
-        .limit(6),
+        .limit(8)
+        .toArray(),
+      cols.occupations.find({}).toArray(),
+      cols.professionals.find({ status: 'approved' }).toArray(),
     ]);
 
+    const occMap = new Map(allOccs.map((o) => [o.id, o]));
+
+    const matchedPros = approvedPros
+      .filter((p) => {
+        const occ = occMap.get(p.occupationId);
+        return (
+          regex.test(p.fullName) ||
+          regex.test(p.skills) ||
+          (occ && (regex.test(occ.nameEn) || regex.test(occ.nameHi)))
+        );
+      })
+      .slice(0, 5)
+      .map((p) => {
+        const occ = occMap.get(p.occupationId);
+        return {
+          id: p.id,
+          fullName: p.fullName,
+          city: p.city,
+          occupationNameEn: occ?.nameEn || '',
+          occupationNameHi: occ?.nameHi || '',
+        };
+      });
+
+    const citySet = new Set<string>();
+    for (const p of approvedPros) {
+      if (regex.test(p.city) || regex.test(p.locality) || regex.test(p.pinCode)) {
+        citySet.add(p.city);
+      }
+    }
+
     return {
-      occupations: matchedOccs,
+      occupations: matchedOccs.map((o) => ({
+        id: o.id,
+        slug: o.slug,
+        nameEn: o.nameEn,
+        nameHi: o.nameHi,
+        categoryId: o.categoryId,
+      })),
       professionals: matchedPros,
-      cities: matchedCities.map((c) => c.city),
+      cities: Array.from(citySet).slice(0, 6),
     };
   } catch (error) {
     console.error('Suggestion query failed:', error);
@@ -417,60 +415,78 @@ export async function getSuggestions(q: string) {
 
 export async function getUserDashboardData(userId: number) {
   try {
-    const [favRows, sentEnquiries, searchRows, myProRows] = await Promise.all([
-      db
-        .select({
-          favoriteId: favorites.id,
-          id: professionals.id,
-          fullName: professionals.fullName,
-          city: professionals.city,
-          locality: professionals.locality,
-          expectedCharges: professionals.expectedCharges,
-          isVerified: professionals.isVerified,
-          ratingAvg: professionals.ratingAvg,
-          reviewCount: professionals.reviewCount,
-          occupationNameEn: occupations.nameEn,
-          occupationNameHi: occupations.nameHi,
-        })
-        .from(favorites)
-        .innerJoin(professionals, eq(favorites.professionalId, professionals.id))
-        .innerJoin(occupations, eq(professionals.occupationId, occupations.id))
-        .where(eq(favorites.userId, userId))
-        .orderBy(desc(favorites.createdAt)),
-      db
-        .select({
-          id: enquiries.id,
-          professionalId: enquiries.professionalId,
-          professionalName: professionals.fullName,
-          occupationNameEn: occupations.nameEn,
-          occupationNameHi: occupations.nameHi,
-          message: enquiries.message,
-          status: enquiries.status,
-          createdAt: enquiries.createdAt,
-        })
-        .from(enquiries)
-        .innerJoin(professionals, eq(enquiries.professionalId, professionals.id))
-        .innerJoin(occupations, eq(professionals.occupationId, occupations.id))
-        .where(eq(enquiries.customerId, userId))
-        .orderBy(desc(enquiries.createdAt)),
-      db
-        .select()
-        .from(recentSearches)
-        .where(eq(recentSearches.userId, userId))
-        .orderBy(desc(recentSearches.createdAt))
-        .limit(10),
-      db
-        .select()
-        .from(professionals)
-        .where(eq(professionals.userId, userId))
-        .limit(1),
-    ]);
+    const cols = await getCollections();
+    const [favRows, sentEnquiries, searchRows, myPro, allPros, allOccs] =
+      await Promise.all([
+        cols.favorites.find({ userId }).sort({ createdAt: -1 }).toArray(),
+        cols.enquiries
+          .find({ customerId: userId })
+          .sort({ createdAt: -1 })
+          .toArray(),
+        cols.recentSearches
+          .find({ userId })
+          .sort({ createdAt: -1 })
+          .limit(10)
+          .toArray(),
+        cols.professionals.findOne({ userId }),
+        cols.professionals.find({}).toArray(),
+        cols.occupations.find({}).toArray(),
+      ]);
+
+    const proMap = new Map(allPros.map((p) => [p.id, p]));
+    const occMap = new Map(allOccs.map((o) => [o.id, o]));
+
+    const favorites = favRows
+      .map((fav) => {
+        const pro = proMap.get(fav.professionalId);
+        if (!pro) return null;
+        const occ = occMap.get(pro.occupationId);
+        return {
+          favoriteId: fav.id,
+          id: pro.id,
+          fullName: pro.fullName,
+          city: pro.city,
+          locality: pro.locality,
+          expectedCharges: pro.expectedCharges,
+          isVerified: pro.isVerified,
+          ratingAvg: pro.ratingAvg,
+          reviewCount: pro.reviewCount,
+          occupationNameEn: occ?.nameEn || '',
+          occupationNameHi: occ?.nameHi || '',
+        };
+      })
+      .filter(Boolean);
+
+    const enquiries = sentEnquiries
+      .map((enq) => {
+        const pro = proMap.get(enq.professionalId);
+        if (!pro) return null;
+        const occ = occMap.get(pro.occupationId);
+        return {
+          id: enq.id,
+          professionalId: enq.professionalId,
+          professionalName: pro.fullName,
+          occupationNameEn: occ?.nameEn || '',
+          occupationNameHi: occ?.nameHi || '',
+          message: enq.message,
+          status: enq.status,
+          createdAt: enq.createdAt,
+        };
+      })
+      .filter(Boolean);
 
     return {
-      favorites: favRows,
-      enquiries: sentEnquiries,
-      recentSearches: searchRows,
-      professionalProfile: myProRows[0] || null,
+      favorites,
+      enquiries,
+      recentSearches: searchRows.map(({ _id, ...s }) => s),
+      professionalProfile: myPro
+        ? {
+            id: myPro.id,
+            fullName: myPro.fullName,
+            status: myPro.status,
+            isVerified: myPro.isVerified,
+          }
+        : null,
     };
   } catch (error) {
     console.error('Dashboard query failed:', error);
@@ -481,82 +497,74 @@ export async function getUserDashboardData(userId: number) {
 export async function getAdminOverview() {
   try {
     await ensureSeeded();
+    const cols = await getCollections();
 
     const [
-      [totalPros],
-      [pendingPros],
-      [verifiedPros],
-      [totalCustomers],
-      [totalOccs],
-      [totalCats],
-      [totalEnquiries],
-      [openReports],
-      [unreadContacts],
-      cityBreakdown,
-      categoryBreakdown,
+      totalPros,
+      pendingPros,
+      verifiedPros,
+      totalCustomers,
+      totalOccs,
+      totalCats,
+      totalEnquiries,
+      openReports,
+      unreadContacts,
+      allPros,
+      allCats,
     ] = await Promise.all([
-      db.select({ value: count() }).from(professionals),
-      db
-        .select({ value: count() })
-        .from(professionals)
-        .where(eq(professionals.status, 'pending')),
-      db
-        .select({ value: count() })
-        .from(professionals)
-        .where(eq(professionals.isVerified, true)),
-      db
-        .select({ value: count() })
-        .from(users)
-        .where(eq(users.role, 'customer')),
-      db.select({ value: count() }).from(occupations),
-      db.select({ value: count() }).from(categories),
-      db.select({ value: count() }).from(enquiries),
-      db
-        .select({ value: count() })
-        .from(reports)
-        .where(eq(reports.status, 'open')),
-      db
-        .select({ value: count() })
-        .from(contactMessages)
-        .where(eq(contactMessages.status, 'unread')),
-      db
-        .select({
-          city: professionals.city,
-          count: count(),
-        })
-        .from(professionals)
-        .groupBy(professionals.city)
-        .orderBy(desc(count()))
-        .limit(8),
-      db
-        .select({
-          categoryName: categories.nameEn,
-          count: count(),
-        })
-        .from(professionals)
-        .innerJoin(categories, eq(professionals.categoryId, categories.id))
-        .groupBy(categories.nameEn)
-        .orderBy(desc(count()))
-        .limit(8),
+      cols.professionals.countDocuments(),
+      cols.professionals.countDocuments({ status: 'pending' }),
+      cols.professionals.countDocuments({ isVerified: true }),
+      cols.users.countDocuments({ role: 'customer' }),
+      cols.occupations.countDocuments(),
+      cols.categories.countDocuments(),
+      cols.enquiries.countDocuments(),
+      cols.reports.countDocuments({ status: 'open' }),
+      cols.contactMessages.countDocuments({ status: 'unread' }),
+      cols.professionals
+        .find({}, { projection: { city: 1, categoryId: 1, _id: 0 } })
+        .toArray(),
+      cols.categories
+        .find({}, { projection: { id: 1, nameEn: 1, _id: 0 } })
+        .toArray(),
     ]);
+
+    const cityCountMap = new Map<string, number>();
+    const catCountMap = new Map<number, number>();
+    for (const p of allPros) {
+      if (p.city) cityCountMap.set(p.city, (cityCountMap.get(p.city) || 0) + 1);
+      catCountMap.set(p.categoryId, (catCountMap.get(p.categoryId) || 0) + 1);
+    }
+
+    const catNameMap = new Map(allCats.map((c) => [c.id, c.nameEn]));
+
+    const cityBreakdown = Array.from(cityCountMap.entries())
+      .map(([city, count]) => ({ city, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+    const categoryBreakdown = Array.from(catCountMap.entries())
+      .map(([catId, count]) => ({
+        categoryName: catNameMap.get(catId) || 'Other',
+        count,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
 
     return {
       metrics: {
-        totalProfessionals: Number(totalPros?.value || 0),
-        pendingApprovals: Number(pendingPros?.value || 0),
-        verifiedProfessionals: Number(verifiedPros?.value || 0),
-        totalCustomers: Number(totalCustomers?.value || 0),
-        totalOccupations: Number(totalOccs?.value || 0),
-        totalCategories: Number(totalCats?.value || 0),
-        totalEnquiries: Number(totalEnquiries?.value || 0),
-        openReports: Number(openReports?.value || 0),
-        unreadContacts: Number(unreadContacts?.value || 0),
+        totalProfessionals: totalPros,
+        pendingApprovals: pendingPros,
+        verifiedProfessionals: verifiedPros,
+        totalCustomers,
+        totalOccupations: totalOccs,
+        totalCategories: totalCats,
+        totalEnquiries,
+        openReports,
+        unreadContacts,
       },
-      cityBreakdown: cityBreakdown.map((r) => ({ city: r.city, count: Number(r.count) })),
-      categoryBreakdown: categoryBreakdown.map((r) => ({
-        categoryName: r.categoryName,
-        count: Number(r.count),
-      })),
+      cityBreakdown,
+      categoryBreakdown,
     };
   } catch (error) {
     console.error('Admin overview query failed:', error);

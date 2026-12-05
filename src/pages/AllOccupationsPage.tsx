@@ -4,6 +4,35 @@ import { useApp } from '../context/AppContext';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
+const LETTER_HOVER_STYLES = [
+  'hover:bg-red-600 hover:border-red-600 hover:text-white dark:hover:bg-red-600 dark:hover:border-red-500 dark:hover:text-white',
+  'hover:bg-orange-600 hover:border-orange-600 hover:text-white dark:hover:bg-orange-600 dark:hover:border-orange-500 dark:hover:text-white',
+  'hover:bg-amber-600 hover:border-amber-600 hover:text-white dark:hover:bg-amber-600 dark:hover:border-amber-500 dark:hover:text-white',
+  'hover:bg-yellow-600 hover:border-yellow-600 hover:text-white dark:hover:bg-yellow-600 dark:hover:border-yellow-500 dark:hover:text-white',
+  'hover:bg-lime-600 hover:border-lime-600 hover:text-white dark:hover:bg-lime-600 dark:hover:border-lime-500 dark:hover:text-white',
+  'hover:bg-green-600 hover:border-green-600 hover:text-white dark:hover:bg-green-600 dark:hover:border-green-500 dark:hover:text-white',
+  'hover:bg-emerald-600 hover:border-emerald-600 hover:text-white dark:hover:bg-emerald-600 dark:hover:border-emerald-500 dark:hover:text-white',
+  'hover:bg-teal-600 hover:border-teal-600 hover:text-white dark:hover:bg-teal-600 dark:hover:border-teal-500 dark:hover:text-white',
+  'hover:bg-cyan-600 hover:border-cyan-600 hover:text-white dark:hover:bg-cyan-600 dark:hover:border-cyan-500 dark:hover:text-white',
+  'hover:bg-sky-600 hover:border-sky-600 hover:text-white dark:hover:bg-sky-600 dark:hover:border-sky-500 dark:hover:text-white',
+  'hover:bg-blue-600 hover:border-blue-600 hover:text-white dark:hover:bg-blue-600 dark:hover:border-blue-500 dark:hover:text-white',
+  'hover:bg-indigo-600 hover:border-indigo-600 hover:text-white dark:hover:bg-indigo-600 dark:hover:border-indigo-500 dark:hover:text-white',
+  'hover:bg-violet-600 hover:border-violet-600 hover:text-white dark:hover:bg-violet-600 dark:hover:border-violet-500 dark:hover:text-white',
+  'hover:bg-purple-600 hover:border-purple-600 hover:text-white dark:hover:bg-purple-600 dark:hover:border-purple-500 dark:hover:text-white',
+  'hover:bg-fuchsia-600 hover:border-fuchsia-600 hover:text-white dark:hover:bg-fuchsia-600 dark:hover:border-fuchsia-500 dark:hover:text-white',
+  'hover:bg-pink-600 hover:border-pink-600 hover:text-white dark:hover:bg-pink-600 dark:hover:border-pink-500 dark:hover:text-white',
+  'hover:bg-rose-600 hover:border-rose-600 hover:text-white dark:hover:bg-rose-600 dark:hover:border-rose-500 dark:hover:text-white',
+  'hover:bg-red-700 hover:border-red-700 hover:text-white dark:hover:bg-red-700 dark:hover:border-red-600 dark:hover:text-white',
+  'hover:bg-orange-700 hover:border-orange-700 hover:text-white dark:hover:bg-orange-700 dark:hover:border-orange-600 dark:hover:text-white',
+  'hover:bg-emerald-700 hover:border-emerald-700 hover:text-white dark:hover:bg-emerald-700 dark:hover:border-emerald-600 dark:hover:text-white',
+  'hover:bg-teal-700 hover:border-teal-700 hover:text-white dark:hover:bg-teal-700 dark:hover:border-teal-600 dark:hover:text-white',
+  'hover:bg-cyan-700 hover:border-cyan-700 hover:text-white dark:hover:bg-cyan-700 dark:hover:border-cyan-600 dark:hover:text-white',
+  'hover:bg-blue-700 hover:border-blue-700 hover:text-white dark:hover:bg-blue-700 dark:hover:border-blue-600 dark:hover:text-white',
+  'hover:bg-violet-700 hover:border-violet-700 hover:text-white dark:hover:bg-violet-700 dark:hover:border-violet-600 dark:hover:text-white',
+  'hover:bg-fuchsia-700 hover:border-fuchsia-700 hover:text-white dark:hover:bg-fuchsia-700 dark:hover:border-fuchsia-600 dark:hover:text-white',
+  'hover:bg-rose-700 hover:border-rose-700 hover:text-white dark:hover:bg-rose-700 dark:hover:border-rose-600 dark:hover:text-white',
+];
+
 export const AllOccupationsPage: React.FC = () => {
   const { lang, bootstrap, navigate } = useApp();
   const [filterText, setFilterText] = useState('');
@@ -112,27 +141,29 @@ export const AllOccupationsPage: React.FC = () => {
       </div>
 
       {/* A-Z Jump Strip */}
-      <div className="mt-4 flex flex-wrap items-center gap-1.5">
+      <div className="mt-4 flex min-h-[60px] flex-wrap items-center gap-1.5">
         <button
           type="button"
           onClick={() => setSelectedLetter('')}
-          className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+          className={`inline-flex h-9 items-center justify-center rounded-lg px-3.5 text-xs font-semibold transition-all duration-200 hover:h-14 hover:px-6 hover:text-2xl hover:font-extrabold hover:shadow-lg ${
             selectedLetter === ''
-              ? 'bg-blue-600 text-white'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-800'
+              ? 'bg-orange-600 text-white'
+              : 'bg-white text-stone-600 border border-stone-200 hover:border-orange-400 hover:bg-orange-50 hover:text-orange-700 dark:bg-stone-900 dark:text-stone-300 dark:border-stone-800 dark:hover:border-orange-500 dark:hover:text-orange-300'
           }`}
         >
           All
         </button>
-        {ALPHABET.map((letter) => (
+        {ALPHABET.map((letter, idx) => (
           <button
             key={letter}
             type="button"
             onClick={() => setSelectedLetter(selectedLetter === letter ? '' : letter)}
-            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg text-xs font-semibold transition-all duration-200 hover:h-14 hover:w-14 hover:text-2xl hover:font-extrabold hover:shadow-lg ${
+              LETTER_HOVER_STYLES[idx % LETTER_HOVER_STYLES.length]
+            } ${
               selectedLetter === letter
-                ? 'bg-blue-600 text-white'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-800'
+                ? 'bg-orange-600 text-white border border-orange-600'
+                : 'bg-white text-stone-600 border border-stone-200 dark:bg-stone-900 dark:text-stone-300 dark:border-stone-800'
             }`}
           >
             {letter}
@@ -145,7 +176,7 @@ export const AllOccupationsPage: React.FC = () => {
         {groupedByLetter.map(([letter, items]) => (
           <div key={letter}>
             <div className="flex items-center gap-3 border-b border-slate-200 pb-2 dark:border-slate-800">
-              <span className="font-display text-xl font-extrabold text-blue-700 dark:text-indigo-300">
+              <span className="font-display text-xl font-extrabold text-orange-700 dark:text-orange-400">
                 {letter}
               </span>
               <span className="text-xs text-slate-400 tabular-nums">({items.length})</span>
@@ -161,12 +192,12 @@ export const AllOccupationsPage: React.FC = () => {
                     onClick={() =>
                       navigate(`/find?occupation=${encodeURIComponent(occ.slug)}`)
                     }
-                    className="flex flex-col items-start rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-blue-400 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-700"
+                    className="flex flex-col items-start rounded-xl border border-stone-200 bg-white p-3.5 text-left transition-colors hover:border-orange-400 dark:border-stone-800 dark:bg-[#131720] dark:hover:border-orange-700"
                   >
-                    <span className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                    <span className="font-display text-sm font-bold text-stone-900 dark:text-white">
                       {lang === 'hi' ? occ.nameHi : occ.nameEn}
                     </span>
-                    <span className="mt-0.5 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                    <span className="mt-0.5 text-xs font-medium text-orange-700 dark:text-orange-400">
                       {lang === 'hi' ? occ.nameEn : occ.nameHi}
                     </span>
                     <span className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">

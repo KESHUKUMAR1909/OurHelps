@@ -16,7 +16,7 @@ import { getCopy } from '../i18n/translations';
 import { ProfessionalDetail } from '../types';
 
 export const ProfessionalDetailPage: React.FC<{ id: number }> = ({ id }) => {
-  const { lang, navigate, firebaseUser, getIdToken, loginWithGoogle, favoriteIds, toggleFavorite, showToast } =
+  const { lang, navigate, authUser, getIdToken, favoriteIds, toggleFavorite, showToast } =
     useApp();
   const t = getCopy(lang);
 
@@ -297,7 +297,7 @@ export const ProfessionalDetailPage: React.FC<{ id: number }> = ({ id }) => {
             <div className="mt-6 grid grid-cols-1 gap-3 border-y border-slate-100 py-5 sm:grid-cols-3 dark:border-slate-800">
               <a
                 href={`tel:${telNum}`}
-                className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
+                className="flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-3 text-sm font-bold text-white hover:bg-teal-800 transition-colors"
               >
                 <Phone className="h-4 w-4" />
                 <span>{t.card.callNow}</span>
@@ -354,7 +354,7 @@ export const ProfessionalDetailPage: React.FC<{ id: number }> = ({ id }) => {
                   <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                     {t.profile.charges}
                   </h3>
-                  <p className="mt-1.5 text-sm font-bold text-blue-700 dark:text-indigo-300 tabular-nums">
+                  <p className="mt-1.5 text-sm font-bold text-orange-700 dark:text-orange-400 tabular-nums">
                     {pro.expectedCharges}
                   </p>
                 </div>
@@ -375,7 +375,7 @@ export const ProfessionalDetailPage: React.FC<{ id: number }> = ({ id }) => {
                   {t.profile.location}
                 </h3>
                 <p className="mt-1.5 flex items-start gap-2 text-sm text-slate-800 dark:text-slate-200">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-indigo-400" />
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-orange-600 dark:text-orange-400" />
                   <span>
                     {pro.fullAddress} · {pro.city} ({pro.pinCode})
                   </span>
@@ -404,7 +404,7 @@ export const ProfessionalDetailPage: React.FC<{ id: number }> = ({ id }) => {
               {t.profile.reviewsTitle}
             </h2>
 
-            {firebaseUser ? (
+            {authUser ? (
               <form
                 onSubmit={handleReviewSubmit}
                 className="mt-5 space-y-3 border-b border-slate-100 pb-6 dark:border-slate-800"
@@ -448,7 +448,7 @@ export const ProfessionalDetailPage: React.FC<{ id: number }> = ({ id }) => {
                 <button
                   type="submit"
                   disabled={submittingReview}
-                  className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                  className="rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-60"
                 >
                   {submittingReview
                     ? '...'
@@ -462,8 +462,8 @@ export const ProfessionalDetailPage: React.FC<{ id: number }> = ({ id }) => {
                 </p>
                 <button
                   type="button"
-                  onClick={loginWithGoogle}
-                  className="rounded-xl border border-blue-600 px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:border-indigo-400 dark:text-indigo-300"
+                  onClick={() => navigate('/login')}
+                  className="rounded-xl border border-orange-600 px-4 py-2 text-xs font-bold text-orange-700 hover:bg-orange-50 dark:border-orange-400 dark:text-orange-300"
                 >
                   {t.nav.login}
                 </button>
@@ -582,7 +582,7 @@ export const ProfessionalDetailPage: React.FC<{ id: number }> = ({ id }) => {
               <button
                 type="submit"
                 disabled={submittingEnquiry}
-                className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-3 text-sm font-semibold text-white hover:from-blue-700 hover:to-indigo-700 disabled:opacity-60"
+                className="w-full rounded-xl bg-orange-600 py-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-60"
               >
                 {submittingEnquiry
                   ? '...'

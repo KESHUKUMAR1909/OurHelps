@@ -1,8 +1,3 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/Navbar';
@@ -22,6 +17,7 @@ import {
   ContactPage,
   FaqPage,
   HelpPage,
+  JobsPage,
   PrivacyPage,
   TermsPage,
 } from './pages/StaticPages';
@@ -47,6 +43,7 @@ const AppRouter: React.FC = () => {
     if (cleanPath === '/professional-dashboard') return <ProfessionalDashboardPage />;
     if (cleanPath === '/admin') return <AdminDashboardPage />;
     if (cleanPath === '/about') return <AboutPage />;
+    if (cleanPath === '/jobs') return <JobsPage />;
     if (cleanPath === '/contact') return <ContactPage />;
     if (cleanPath === '/privacy') return <PrivacyPage />;
     if (cleanPath === '/terms') return <TermsPage />;
@@ -56,7 +53,7 @@ const AppRouter: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="flex min-h-screen flex-col bg-[#FAF8F5] text-stone-900 dark:bg-[#0B0E14] dark:text-stone-100">
       <Navbar />
       <main className="flex-1">{renderPage()}</main>
       <Footer />
@@ -64,8 +61,10 @@ const AppRouter: React.FC = () => {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-5 right-5 z-50 rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg ${
-            toast.type === 'error' ? 'bg-red-600' : 'bg-slate-900 dark:bg-indigo-600'
+          className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-xl ${
+            toast.type === 'error'
+              ? 'bg-red-600'
+              : 'bg-stone-900 border border-stone-700 dark:bg-orange-600 dark:border-orange-500'
           }`}
         >
           {toast.message}

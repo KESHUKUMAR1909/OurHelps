@@ -2,22 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { and, desc, eq } from 'drizzle-orm';
-import { db } from './src/db/index.ts';
-import {
-  advertisements,
-  categories,
-  contactMessages,
-  enquiries,
-  favorites,
-  occupations,
-  professionals,
-  recentSearches,
-  reports,
-  reviews,
-  siteContent,
-  users,
-} from './src/db/schema.ts';
+import { getCollections, getNextSequence } from './src/db/index.ts';
 import {
   getAdminOverview,
   getBootstrapData,
@@ -26,6 +11,8 @@ import {
   getUserDashboardData,
   searchProfessionals,
 } from './src/db/queries.ts';
+import { ensureSeeded } from './src/db/seed.ts';
+import { hashPassword, signAuthToken, verifyPassword } from './src/lib/auth.ts';
 import {
   AuthRequest,
   optionalAuth,
@@ -39,7 +26,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '6mb' }));
 
 // Simple in-memory rate limiter for public spam protection
 const rateHits = new Map<string, { count: number; resetAt: number }>();
@@ -78,7 +65,173 @@ function isValidImageUrl(url: string): boolean {
   }
 }
 
+function setSessionCookie(res: express.Response, token: string) {
+  res.cookie('ourhelps_token', token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+}
+
+function toPublicUser(u: {
+  id: number;
+  uid: string;
+  email: string;
+  name: string;
+  phone: string;
+  city?: string;
+  role: 'customer' | 'professional' | 'admin';
+  preferredLanguage: 'en' | 'hi';
+  isActive: boolean;
+}) {
+  return {
+    id: u.id,
+    uid: u.uid,
+    email: u.email,
+    name: u.name,
+    phone: u.phone,
+    city: u.city || '',
+    role: u.role,
+    preferredLanguage: u.preferredLanguage,
+    isActive: u.isActive,
+  };
+}
+
+// ---------- SELF-WRITTEN AUTH ROUTES ----------
+
+app.post('/api/auth/signup', async (req, res) => {
+  try {
+    const clientIp = req.ip || 'unknown';
+    if (!checkRateLimit(`signup:${clientIp}`, 15)) {
+      return res.status(429).json({ error: 'Too many signup attempts. Please wait a minute.' });
+    }
+
+    await ensureSeeded();
+    const {
+      name,
+      email,
+      phone,
+      city,
+      password,
+      accountType,
+      preferredLanguage,
+    } = req.body || {};
+
+    if (!name || typeof name !== 'string' || name.trim().length < 2) {
+      return res.status(400).json({ error: 'Full name (at least 2 characters) is required.' });
+    }
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+    if (!password || typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+    }
+
+    const cols = await getCollections();
+    const existing = await cols.users.findOne({ email: cleanEmail });
+    if (existing) {
+      return res.status(409).json({
+        error: 'An account with this email already exists. Please sign in instead.',
+      });
+    }
+
+    const userId = await getNextSequence('users');
+    const role: 'customer' | 'professional' =
+      accountType === 'professional' ? 'professional' : 'customer';
+
+    const newUser = {
+      id: userId,
+      uid: `user-${userId}`,
+      email: cleanEmail,
+      passwordHash: hashPassword(password),
+      name: name.trim().slice(0, 120),
+      phone: typeof phone === 'string' ? phone.trim().slice(0, 30) : '',
+      city: typeof city === 'string' ? city.trim().slice(0, 80) : '',
+      role,
+      preferredLanguage: (preferredLanguage === 'hi' ? 'hi' : 'en') as 'en' | 'hi',
+      isActive: true,
+      createdAt: new Date(),
+    };
+
+    await cols.users.insertOne(newUser);
+    const token = signAuthToken(newUser);
+    setSessionCookie(res, token);
+
+    res.status(201).json({
+      token,
+      user: toPublicUser(newUser),
+    });
+  } catch (error) {
+    console.error('Signup error:', error);
+    res.status(500).json({ error: 'Could not create account. Please try again.' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const clientIp = req.ip || 'unknown';
+    if (!checkRateLimit(`login:${clientIp}`, 25)) {
+      return res.status(429).json({ error: 'Too many login attempts. Please wait a minute.' });
+    }
+
+    await ensureSeeded();
+    const { identifier, email, password } = req.body || {};
+    const rawId = String(identifier || email || '').trim();
+
+    if (!rawId || !password || typeof password !== 'string') {
+      return res.status(400).json({ error: 'Email/phone and password are required.' });
+    }
+
+    const cols = await getCollections();
+    const lowerId = rawId.toLowerCase();
+    const user = await cols.users.findOne({
+      $or: [{ email: lowerId }, { phone: rawId }],
+    });
+
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      return res.status(401).json({ error: 'Invalid email/phone or password.' });
+    }
+
+    if (!user.isActive) {
+      return res.status(403).json({ error: 'This account has been suspended.' });
+    }
+
+    const token = signAuthToken(user);
+    setSessionCookie(res, token);
+
+    res.json({
+      token,
+      user: toPublicUser(user),
+    });
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(500).json({ error: 'Login failed. Please try again.' });
+  }
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  res.clearCookie('ourhelps_token', { path: '/' });
+  res.json({ ok: true });
+});
+
 // ---------- PUBLIC ROUTES ----------
+
+app.get('/api/health', async (_req, res) => {
+  try {
+    const cols = await getCollections();
+    await cols.categories.findOne({}, { projection: { _id: 1 } });
+    res.json({ ok: true, server: 'up', database: 'connected' });
+  } catch (error) {
+    res.status(503).json({
+      ok: false,
+      server: 'up',
+      database: 'disconnected',
+      error: (error as Error).message || 'Database connection failed',
+    });
+  }
+});
 
 app.get('/api/bootstrap', async (_req, res) => {
   try {
@@ -108,7 +261,9 @@ app.get('/api/professionals', async (req, res) => {
       city: typeof req.query.city === 'string' ? req.query.city : undefined,
       pinCode: typeof req.query.pinCode === 'string' ? req.query.pinCode : undefined,
       verifiedOnly: req.query.verifiedOnly === 'true',
+      featuredOnly: req.query.featuredOnly === 'true',
       minRating: req.query.minRating ? Number(req.query.minRating) : undefined,
+      minExperience: req.query.minExperience ? Number(req.query.minExperience) : undefined,
       sort: typeof req.query.sort === 'string' ? req.query.sort : undefined,
     });
     res.json(results);
@@ -143,7 +298,6 @@ app.post('/api/enquiries', optionalAuth, async (req: AuthRequest, res) => {
     const { professionalId, senderName, senderPhone, senderEmail, city, message, websiteUrl } =
       req.body || {};
 
-    // Honeypot check
     if (websiteUrl) {
       return res.status(200).json({ ok: true });
     }
@@ -162,30 +316,27 @@ app.post('/api/enquiries', optionalAuth, async (req: AuthRequest, res) => {
       return res.status(400).json({ error: 'Please enter your requirement details' });
     }
 
-    const [pro] = await db
-      .select({ id: professionals.id })
-      .from(professionals)
-      .where(and(eq(professionals.id, proId), eq(professionals.status, 'approved')))
-      .limit(1);
-
+    const cols = await getCollections();
+    const pro = await cols.professionals.findOne({ id: proId, status: 'approved' });
     if (!pro) {
       return res.status(404).json({ error: 'Professional not found' });
     }
 
-    const [created] = await db
-      .insert(enquiries)
-      .values({
-        professionalId: proId,
-        customerId: req.dbUser?.id || null,
-        senderName: senderName.trim().slice(0, 120),
-        senderPhone: senderPhone.trim().slice(0, 30),
-        senderEmail: typeof senderEmail === 'string' ? senderEmail.trim().slice(0, 120) : '',
-        city: typeof city === 'string' ? city.trim().slice(0, 80) : '',
-        message: message.trim().slice(0, 1500),
-        status: 'new',
-      })
-      .returning();
+    const enqId = await getNextSequence('enquiries');
+    const created = {
+      id: enqId,
+      professionalId: proId,
+      customerId: req.dbUser?.id || null,
+      senderName: senderName.trim().slice(0, 120),
+      senderPhone: senderPhone.trim().slice(0, 30),
+      senderEmail: typeof senderEmail === 'string' ? senderEmail.trim().slice(0, 120) : '',
+      city: typeof city === 'string' ? city.trim().slice(0, 80) : '',
+      message: message.trim().slice(0, 1500),
+      status: 'new' as const,
+      createdAt: new Date(),
+    };
 
+    await cols.enquiries.insertOne(created);
     res.status(201).json(created);
   } catch (error) {
     console.error('Enquiry creation error:', error);
@@ -213,17 +364,19 @@ app.post('/api/reports', optionalAuth, async (req: AuthRequest, res) => {
       return res.status(400).json({ error: 'Please select a reason' });
     }
 
-    const [created] = await db
-      .insert(reports)
-      .values({
-        professionalId: proId,
-        reporterId: req.dbUser?.id || null,
-        reason: reason.trim().slice(0, 120),
-        details: typeof details === 'string' ? details.trim().slice(0, 1000) : '',
-        status: 'open',
-      })
-      .returning();
+    const cols = await getCollections();
+    const repId = await getNextSequence('reports');
+    const created = {
+      id: repId,
+      professionalId: proId,
+      reporterId: req.dbUser?.id || null,
+      reason: reason.trim().slice(0, 120),
+      details: typeof details === 'string' ? details.trim().slice(0, 1000) : '',
+      status: 'open' as const,
+      createdAt: new Date(),
+    };
 
+    await cols.reports.insertOne(created);
     res.status(201).json(created);
   } catch (error) {
     console.error('Report creation error:', error);
@@ -256,18 +409,20 @@ app.post('/api/contact', async (req, res) => {
       return res.status(400).json({ error: 'Message is required' });
     }
 
-    const [created] = await db
-      .insert(contactMessages)
-      .values({
-        name: name.trim().slice(0, 120),
-        email: email.trim().slice(0, 160),
-        phone: typeof phone === 'string' ? phone.trim().slice(0, 30) : '',
-        subject: subject.trim().slice(0, 200),
-        message: message.trim().slice(0, 2000),
-        status: 'unread',
-      })
-      .returning();
+    const cols = await getCollections();
+    const contactId = await getNextSequence('contactMessages');
+    const created = {
+      id: contactId,
+      name: name.trim().slice(0, 120),
+      email: email.trim().slice(0, 160),
+      phone: typeof phone === 'string' ? phone.trim().slice(0, 30) : '',
+      subject: subject.trim().slice(0, 200),
+      message: message.trim().slice(0, 2000),
+      status: 'unread' as const,
+      createdAt: new Date(),
+    };
 
+    await cols.contactMessages.insertOne(created);
     res.status(201).json(created);
   } catch (error) {
     console.error('Contact form error:', error);
@@ -291,8 +446,8 @@ app.get('/api/me', requireAuth, async (req: AuthRequest, res) => {
 
 app.patch('/api/me', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const { name, phone, preferredLanguage } = req.body || {};
-    const updates: Partial<{ name: string; phone: string; preferredLanguage: string }> = {};
+    const { name, phone, city, preferredLanguage } = req.body || {};
+    const updates: Record<string, unknown> = {};
 
     if (typeof name === 'string' && name.trim()) {
       updates.name = name.trim().slice(0, 120);
@@ -300,17 +455,22 @@ app.patch('/api/me', requireAuth, async (req: AuthRequest, res) => {
     if (typeof phone === 'string') {
       updates.phone = phone.trim().slice(0, 30);
     }
+    if (typeof city === 'string') {
+      updates.city = city.trim().slice(0, 80);
+    }
     if (preferredLanguage === 'en' || preferredLanguage === 'hi') {
       updates.preferredLanguage = preferredLanguage;
     }
 
-    const [updated] = await db
-      .update(users)
-      .set(updates)
-      .where(eq(users.id, req.dbUser!.id))
-      .returning();
+    const cols = await getCollections();
+    const updated = await cols.users.findOneAndUpdate(
+      { id: req.dbUser!.id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
 
-    res.json(updated);
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+    res.json(toPublicUser(updated));
   } catch (error) {
     console.error('Profile update failed:', error);
     res.status(500).json({ error: 'Failed to update profile.' });
@@ -324,20 +484,23 @@ app.post('/api/favorites/:professionalId', requireAuth, async (req: AuthRequest,
       return res.status(400).json({ error: 'Invalid professional ID' });
     }
 
-    const existing = await db
-      .select()
-      .from(favorites)
-      .where(and(eq(favorites.userId, req.dbUser!.id), eq(favorites.professionalId, proId)))
-      .limit(1);
+    const cols = await getCollections();
+    const existing = await cols.favorites.findOne({
+      userId: req.dbUser!.id,
+      professionalId: proId,
+    });
 
-    if (existing.length > 0) {
-      await db.delete(favorites).where(eq(favorites.id, existing[0].id));
+    if (existing) {
+      await cols.favorites.deleteOne({ id: existing.id });
       return res.json({ saved: false });
     }
 
-    await db.insert(favorites).values({
+    const favId = await getNextSequence('favorites');
+    await cols.favorites.insertOne({
+      id: favId,
       userId: req.dbUser!.id,
       professionalId: proId,
+      createdAt: new Date(),
     });
     res.json({ saved: true });
   } catch (error) {
@@ -353,11 +516,15 @@ app.post('/api/recent-searches', requireAuth, async (req: AuthRequest, res) => {
       return res.status(200).json({ ok: true });
     }
 
-    await db.insert(recentSearches).values({
+    const cols = await getCollections();
+    const searchId = await getNextSequence('recentSearches');
+    await cols.recentSearches.insertOne({
+      id: searchId,
       userId: req.dbUser!.id,
       queryText: queryText.trim().slice(0, 120),
       categorySlug: typeof categorySlug === 'string' ? categorySlug.trim().slice(0, 80) : '',
       city: typeof city === 'string' ? city.trim().slice(0, 80) : '',
+      createdAt: new Date(),
     });
 
     res.status(201).json({ ok: true });
@@ -369,7 +536,8 @@ app.post('/api/recent-searches', requireAuth, async (req: AuthRequest, res) => {
 
 app.delete('/api/recent-searches', requireAuth, async (req: AuthRequest, res) => {
   try {
-    await db.delete(recentSearches).where(eq(recentSearches.userId, req.dbUser!.id));
+    const cols = await getCollections();
+    await cols.recentSearches.deleteMany({ userId: req.dbUser!.id });
     res.json({ ok: true });
   } catch (error) {
     console.error('Recent search clear error:', error);
@@ -394,44 +562,41 @@ app.post('/api/professionals/:id/reviews', requireAuth, async (req: AuthRequest,
       return res.status(400).json({ error: 'Please write a brief review comment' });
     }
 
-    const [pro] = await db
-      .select()
-      .from(professionals)
-      .where(and(eq(professionals.id, proId), eq(professionals.status, 'approved')))
-      .limit(1);
-
+    const cols = await getCollections();
+    const pro = await cols.professionals.findOne({ id: proId, status: 'approved' });
     if (!pro) {
       return res.status(404).json({ error: 'Professional not found' });
     }
 
-    const [createdReview] = await db
-      .insert(reviews)
-      .values({
-        professionalId: proId,
-        customerId: req.dbUser!.id,
-        customerName: req.dbUser!.name || req.dbUser!.email.split('@')[0],
-        rating,
-        comment: comment.slice(0, 1200),
-        status: 'published',
-      })
-      .returning();
+    const reviewId = await getNextSequence('reviews');
+    const createdReview = {
+      id: reviewId,
+      professionalId: proId,
+      customerId: req.dbUser!.id,
+      customerName: req.dbUser!.name || req.dbUser!.email.split('@')[0],
+      rating,
+      comment: comment.slice(0, 1200),
+      status: 'published' as const,
+      createdAt: new Date(),
+    };
+    await cols.reviews.insertOne(createdReview);
 
-    const allPublished = await db
-      .select({ rating: reviews.rating })
-      .from(reviews)
-      .where(and(eq(reviews.professionalId, proId), eq(reviews.status, 'published')));
-
+    const allPublished = await cols.reviews
+      .find({ professionalId: proId, status: 'published' })
+      .toArray();
     const total = allPublished.reduce((sum, r) => sum + r.rating, 0);
     const avg = allPublished.length > 0 ? Number((total / allPublished.length).toFixed(2)) : 0;
 
-    await db
-      .update(professionals)
-      .set({
-        ratingAvg: avg,
-        reviewCount: allPublished.length,
-        updatedAt: new Date(),
-      })
-      .where(eq(professionals.id, proId));
+    await cols.professionals.updateOne(
+      { id: proId },
+      {
+        $set: {
+          ratingAvg: avg,
+          reviewCount: allPublished.length,
+          updatedAt: new Date(),
+        },
+      }
+    );
 
     res.status(201).json(createdReview);
   } catch (error) {
@@ -442,8 +607,11 @@ app.post('/api/professionals/:id/reviews', requireAuth, async (req: AuthRequest,
 
 // ---------- PROFESSIONAL PORTAL ROUTES ----------
 
-app.post('/api/professionals/register', requireAuth, async (req: AuthRequest, res) => {
+// Supports both authenticated users updating/creating their pro profile AND
+// direct combined signup + provider registration if `password` is supplied while unauthenticated.
+app.post('/api/professionals/register', optionalAuth, async (req: AuthRequest, res) => {
   try {
+    await ensureSeeded();
     const body = req.body || {};
     const requiredTextFields = [
       ['fullName', 'Full Name'],
@@ -479,13 +647,48 @@ app.post('/api/professionals/register', requireAuth, async (req: AuthRequest, re
       return res.status(400).json({ error: 'Invalid profile photo format or size' });
     }
 
+    const cols = await getCollections();
+    let activeUser = req.dbUser;
+    let issuedToken: string | undefined;
+
+    // Combined signup + registration for new providers
+    if (!activeUser) {
+      const cleanEmail = String(body.email).trim().toLowerCase();
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!password || password.length < 6) {
+        return res.status(401).json({
+          error: 'Please sign in or provide a password (min 6 chars) to create your provider account.',
+        });
+      }
+      const existingUser = await cols.users.findOne({ email: cleanEmail });
+      if (existingUser) {
+        return res.status(409).json({
+          error: 'An account with this email already exists. Please sign in first to edit your profile.',
+        });
+      }
+      const newUserId = await getNextSequence('users');
+      const createdUser = {
+        id: newUserId,
+        uid: `user-${newUserId}`,
+        email: cleanEmail,
+        passwordHash: hashPassword(password),
+        name: String(body.fullName).trim().slice(0, 120),
+        phone: String(body.mobile).trim().slice(0, 30),
+        city: String(body.city).trim().slice(0, 80),
+        role: 'professional' as const,
+        preferredLanguage: 'en' as const,
+        isActive: true,
+        createdAt: new Date(),
+      };
+      await cols.users.insertOne(createdUser);
+      activeUser = toPublicUser(createdUser);
+      issuedToken = signAuthToken(createdUser);
+      setSessionCookie(res, issuedToken);
+    }
+
     const experienceYears = Math.max(0, Math.min(65, Number(body.experienceYears) || 1));
 
-    const existing = await db
-      .select()
-      .from(professionals)
-      .where(eq(professionals.userId, req.dbUser!.id))
-      .limit(1);
+    const existingPro = await cols.professionals.findOne({ userId: activeUser.id });
 
     const payload = {
       fullName: String(body.fullName).trim().slice(0, 120),
@@ -506,38 +709,53 @@ app.post('/api/professionals/register', requireAuth, async (req: AuthRequest, re
       serviceDescription: String(body.serviceDescription).trim().slice(0, 2000),
       expectedCharges: String(body.expectedCharges).trim().slice(0, 120),
       workingHours: String(body.workingHours).trim().slice(0, 120),
+      serviceModes:
+        typeof body.serviceModes === 'string' && body.serviceModes.trim()
+          ? body.serviceModes.trim().slice(0, 120)
+          : 'On-Site / Home Visit',
+      languagesSpoken:
+        typeof body.languagesSpoken === 'string' && body.languagesSpoken.trim()
+          ? body.languagesSpoken.trim().slice(0, 120)
+          : 'Hindi, English',
+      isAvailable: typeof body.isAvailable === 'boolean' ? body.isAvailable : true,
       updatedAt: new Date(),
     };
 
     let savedPro;
-    if (existing.length > 0) {
-      const [updated] = await db
-        .update(professionals)
-        .set(payload)
-        .where(eq(professionals.id, existing[0].id))
-        .returning();
-      savedPro = updated;
+    if (existingPro) {
+      savedPro = await cols.professionals.findOneAndUpdate(
+        { id: existingPro.id },
+        { $set: payload },
+        { returnDocument: 'after' }
+      );
     } else {
-      const [inserted] = await db
-        .insert(professionals)
-        .values({
-          ...payload,
-          userId: req.dbUser!.id,
-          status: 'pending',
-          isVerified: false,
-        })
-        .returning();
-      savedPro = inserted;
+      const proId = await getNextSequence('professionals');
+      const newPro = {
+        id: proId,
+        ...payload,
+        userId: activeUser.id,
+        status: 'pending' as const,
+        isVerified: false,
+        isFeatured: false,
+        ratingAvg: 0,
+        reviewCount: 0,
+        createdAt: new Date(),
+      };
+      await cols.professionals.insertOne(newPro);
+      savedPro = newPro;
 
-      if (req.dbUser!.role === 'customer') {
-        await db
-          .update(users)
-          .set({ role: 'professional', name: payload.fullName })
-          .where(eq(users.id, req.dbUser!.id));
+      if (activeUser.role === 'customer') {
+        await cols.users.updateOne(
+          { id: activeUser.id },
+          { $set: { role: 'professional', name: payload.fullName } }
+        );
       }
     }
 
-    res.status(existing.length > 0 ? 200 : 201).json(savedPro);
+    res.status(existingPro ? 200 : 201).json({
+      profile: savedPro,
+      ...(issuedToken ? { token: issuedToken, user: activeUser } : {}),
+    });
   } catch (error) {
     console.error('Professional registration error:', error);
     res.status(500).json({ error: 'Failed to save professional profile.' });
@@ -546,33 +764,74 @@ app.post('/api/professionals/register', requireAuth, async (req: AuthRequest, re
 
 app.get('/api/professional/me', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const [pro] = await db
-      .select()
-      .from(professionals)
-      .where(eq(professionals.userId, req.dbUser!.id))
-      .limit(1);
+    const cols = await getCollections();
+    const pro = await cols.professionals.findOne({ userId: req.dbUser!.id });
 
     if (!pro) {
       return res.json({ profile: null, enquiries: [], reviews: [] });
     }
 
-    const [proEnquiries, proReviews] = await Promise.all([
-      db
-        .select()
-        .from(enquiries)
-        .where(eq(enquiries.professionalId, pro.id))
-        .orderBy(desc(enquiries.createdAt)),
-      db
-        .select()
-        .from(reviews)
-        .where(eq(reviews.professionalId, pro.id))
-        .orderBy(desc(reviews.createdAt)),
+    const [occ, cat, proEnquiries, proReviews] = await Promise.all([
+      cols.occupations.findOne({ id: pro.occupationId }),
+      cols.categories.findOne({ id: pro.categoryId }),
+      cols.enquiries.find({ professionalId: pro.id }).sort({ createdAt: -1 }).toArray(),
+      cols.reviews.find({ professionalId: pro.id }).sort({ createdAt: -1 }).toArray(),
     ]);
 
-    res.json({ profile: pro, enquiries: proEnquiries, reviews: proReviews });
+    const { _id, ...cleanPro } = pro;
+    res.json({
+      profile: {
+        ...cleanPro,
+        occupationNameEn: occ?.nameEn || '',
+        occupationNameHi: occ?.nameHi || '',
+        categoryNameEn: cat?.nameEn || '',
+        categoryNameHi: cat?.nameHi || '',
+      },
+      enquiries: proEnquiries.map(({ _id: eId, ...e }) => e),
+      reviews: proReviews.map(({ _id: rId, ...r }) => r),
+    });
   } catch (error) {
     console.error('Professional dashboard error:', error);
     res.status(500).json({ error: 'Failed to load professional dashboard.' });
+  }
+});
+
+app.patch('/api/professional/me', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const cols = await getCollections();
+    const pro = await cols.professionals.findOne({ userId: req.dbUser!.id });
+    if (!pro) {
+      return res.status(404).json({ error: 'Professional profile not found' });
+    }
+
+    const body = req.body || {};
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    if (typeof body.isAvailable === 'boolean') updates.isAvailable = body.isAvailable;
+    if (typeof body.workingHours === 'string' && body.workingHours.trim()) {
+      updates.workingHours = body.workingHours.trim().slice(0, 120);
+    }
+    if (typeof body.expectedCharges === 'string' && body.expectedCharges.trim()) {
+      updates.expectedCharges = body.expectedCharges.trim().slice(0, 120);
+    }
+    if (typeof body.serviceModes === 'string' && body.serviceModes.trim()) {
+      updates.serviceModes = body.serviceModes.trim().slice(0, 120);
+    }
+    if (typeof body.skills === 'string' && body.skills.trim()) {
+      updates.skills = body.skills.trim().slice(0, 400);
+    }
+    if (typeof body.serviceDescription === 'string' && body.serviceDescription.trim()) {
+      updates.serviceDescription = body.serviceDescription.trim().slice(0, 2000);
+    }
+
+    const updated = await cols.professionals.findOneAndUpdate(
+      { id: pro.id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    res.json(updated);
+  } catch (error) {
+    console.error('Professional self-update error:', error);
+    res.status(500).json({ error: 'Failed to update settings.' });
   }
 });
 
@@ -584,21 +843,17 @@ app.patch('/api/professional/enquiries/:id', requireAuth, async (req: AuthReques
       return res.status(400).json({ error: 'Invalid status' });
     }
 
-    const [pro] = await db
-      .select({ id: professionals.id })
-      .from(professionals)
-      .where(eq(professionals.userId, req.dbUser!.id))
-      .limit(1);
-
+    const cols = await getCollections();
+    const pro = await cols.professionals.findOne({ userId: req.dbUser!.id });
     if (!pro) {
       return res.status(403).json({ error: 'Professional profile required' });
     }
 
-    const [updated] = await db
-      .update(enquiries)
-      .set({ status })
-      .where(and(eq(enquiries.id, enquiryId), eq(enquiries.professionalId, pro.id)))
-      .returning();
+    const updated = await cols.enquiries.findOneAndUpdate(
+      { id: enquiryId, professionalId: pro.id },
+      { $set: { status } },
+      { returnDocument: 'after' }
+    );
 
     if (!updated) {
       return res.status(404).json({ error: 'Enquiry not found' });
@@ -624,30 +879,23 @@ app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
 
 app.get('/api/admin/professionals', requireAdmin, async (_req, res) => {
   try {
-    const rows = await db
-      .select({
-        id: professionals.id,
-        fullName: professionals.fullName,
-        city: professionals.city,
-        locality: professionals.locality,
-        pinCode: professionals.pinCode,
-        mobile: professionals.mobile,
-        email: professionals.email,
-        experienceYears: professionals.experienceYears,
-        expectedCharges: professionals.expectedCharges,
-        status: professionals.status,
-        isVerified: professionals.isVerified,
-        isFeatured: professionals.isFeatured,
-        ratingAvg: professionals.ratingAvg,
-        reviewCount: professionals.reviewCount,
-        createdAt: professionals.createdAt,
-        occupationNameEn: occupations.nameEn,
-        categoryNameEn: categories.nameEn,
-      })
-      .from(professionals)
-      .innerJoin(occupations, eq(professionals.occupationId, occupations.id))
-      .innerJoin(categories, eq(professionals.categoryId, categories.id))
-      .orderBy(desc(professionals.createdAt));
+    const cols = await getCollections();
+    const [allPros, allOccs, allCats] = await Promise.all([
+      cols.professionals.find({}).sort({ createdAt: -1 }).toArray(),
+      cols.occupations.find({}).toArray(),
+      cols.categories.find({}).toArray(),
+    ]);
+
+    const occMap = new Map(allOccs.map((o) => [o.id, o]));
+    const catMap = new Map(allCats.map((c) => [c.id, c]));
+
+    const rows = allPros.map(({ _id, ...p }) => ({
+      ...p,
+      occupationNameEn: occMap.get(p.occupationId)?.nameEn || '',
+      occupationNameHi: occMap.get(p.occupationId)?.nameHi || '',
+      categoryNameEn: catMap.get(p.categoryId)?.nameEn || '',
+      categoryNameHi: catMap.get(p.categoryId)?.nameHi || '',
+    }));
     res.json(rows);
   } catch (error) {
     console.error('Admin pros fetch error:', error);
@@ -663,12 +911,7 @@ app.patch('/api/admin/professionals/:id', requireAdmin, async (req, res) => {
     }
 
     const { status, isVerified, isFeatured } = req.body || {};
-    const updates: Partial<{
-      status: string;
-      isVerified: boolean;
-      isFeatured: boolean;
-      updatedAt: Date;
-    }> = { updatedAt: new Date() };
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
 
     if (['pending', 'approved', 'rejected', 'suspended'].includes(status)) {
       updates.status = status;
@@ -680,11 +923,12 @@ app.patch('/api/admin/professionals/:id', requireAdmin, async (req, res) => {
       updates.isFeatured = isFeatured;
     }
 
-    const [updated] = await db
-      .update(professionals)
-      .set(updates)
-      .where(eq(professionals.id, id))
-      .returning();
+    const cols = await getCollections();
+    const updated = await cols.professionals.findOneAndUpdate(
+      { id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
 
     if (!updated) return res.status(404).json({ error: 'Professional not found' });
     res.json(updated);
@@ -697,7 +941,14 @@ app.patch('/api/admin/professionals/:id', requireAdmin, async (req, res) => {
 app.delete('/api/admin/professionals/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    await db.delete(professionals).where(eq(professionals.id, id));
+    const cols = await getCollections();
+    await cols.professionals.deleteOne({ id });
+    await Promise.all([
+      cols.reviews.deleteMany({ professionalId: id }),
+      cols.enquiries.deleteMany({ professionalId: id }),
+      cols.favorites.deleteMany({ professionalId: id }),
+      cols.reports.deleteMany({ professionalId: id }),
+    ]);
     res.json({ ok: true });
   } catch (error) {
     console.error('Admin pro delete error:', error);
@@ -707,8 +958,11 @@ app.delete('/api/admin/professionals/:id', requireAdmin, async (req, res) => {
 
 app.get('/api/admin/users', requireAdmin, async (_req, res) => {
   try {
-    const rows = await db.select().from(users).orderBy(desc(users.createdAt));
-    res.json(rows);
+    const cols = await getCollections();
+    const rows = await cols.users.find({}).sort({ createdAt: -1 }).toArray();
+    res.json(
+      rows.map(({ _id, passwordHash, ...safe }) => safe)
+    );
   } catch (error) {
     console.error('Admin users fetch error:', error);
     res.status(500).json({ error: 'Failed to load users.' });
@@ -719,15 +973,22 @@ app.patch('/api/admin/users/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { role, isActive } = req.body || {};
-    const updates: Partial<{ role: string; isActive: boolean }> = {};
+    const updates: Record<string, unknown> = {};
     if (['customer', 'professional', 'admin'].includes(role)) {
       updates.role = role;
     }
     if (typeof isActive === 'boolean') {
       updates.isActive = isActive;
     }
-    const [updated] = await db.update(users).set(updates).where(eq(users.id, id)).returning();
-    res.json(updated);
+    const cols = await getCollections();
+    const updated = await cols.users.findOneAndUpdate(
+      { id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+    const { _id, passwordHash, ...safe } = updated;
+    res.json(safe);
   } catch (error) {
     console.error('Admin user update error:', error);
     res.status(500).json({ error: 'Failed to update user.' });
@@ -740,20 +1001,22 @@ app.post('/api/admin/categories', requireAdmin, async (req, res) => {
     if (!nameEn || !nameHi) {
       return res.status(400).json({ error: 'English and Hindi names are required' });
     }
+    const cols = await getCollections();
+    const id = await getNextSequence('categories');
     const slug = `${slugify(nameEn)}-${Date.now().toString(36).slice(-4)}`;
-    const [created] = await db
-      .insert(categories)
-      .values({
-        code: String(code || 'X').trim().slice(0, 6),
-        slug,
-        nameEn: String(nameEn).trim(),
-        nameHi: String(nameHi).trim(),
-        descriptionEn: String(descriptionEn || '').trim(),
-        descriptionHi: String(descriptionHi || '').trim(),
-        icon: String(icon || 'Briefcase').trim(),
-        sortOrder: 99,
-      })
-      .returning();
+    const created = {
+      id,
+      code: String(code || 'X').trim().slice(0, 6),
+      slug,
+      nameEn: String(nameEn).trim(),
+      nameHi: String(nameHi).trim(),
+      descriptionEn: String(descriptionEn || '').trim(),
+      descriptionHi: String(descriptionHi || '').trim(),
+      icon: String(icon || 'Briefcase').trim(),
+      sortOrder: 99,
+      createdAt: new Date(),
+    };
+    await cols.categories.insertOne(created);
     res.status(201).json(created);
   } catch (error) {
     console.error('Category create error:', error);
@@ -765,17 +1028,19 @@ app.patch('/api/admin/categories/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { code, nameEn, nameHi, descriptionEn, descriptionHi } = req.body || {};
-    const [updated] = await db
-      .update(categories)
-      .set({
-        ...(code ? { code: String(code).trim() } : {}),
-        ...(nameEn ? { nameEn: String(nameEn).trim() } : {}),
-        ...(nameHi ? { nameHi: String(nameHi).trim() } : {}),
-        ...(typeof descriptionEn === 'string' ? { descriptionEn } : {}),
-        ...(typeof descriptionHi === 'string' ? { descriptionHi } : {}),
-      })
-      .where(eq(categories.id, id))
-      .returning();
+    const updates: Record<string, unknown> = {};
+    if (code) updates.code = String(code).trim();
+    if (nameEn) updates.nameEn = String(nameEn).trim();
+    if (nameHi) updates.nameHi = String(nameHi).trim();
+    if (typeof descriptionEn === 'string') updates.descriptionEn = descriptionEn;
+    if (typeof descriptionHi === 'string') updates.descriptionHi = descriptionHi;
+
+    const cols = await getCollections();
+    const updated = await cols.categories.findOneAndUpdate(
+      { id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
     res.json(updated);
   } catch (error) {
     console.error('Category update error:', error);
@@ -786,7 +1051,15 @@ app.patch('/api/admin/categories/:id', requireAdmin, async (req, res) => {
 app.delete('/api/admin/categories/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    await db.delete(categories).where(eq(categories.id, id));
+    const cols = await getCollections();
+    const linkedPros = await cols.professionals.countDocuments({ categoryId: id });
+    if (linkedPros > 0) {
+      return res
+        .status(400)
+        .json({ error: 'Cannot delete category with active professionals.' });
+    }
+    await cols.categories.deleteOne({ id });
+    await cols.occupations.deleteMany({ categoryId: id });
     res.json({ ok: true });
   } catch (error) {
     console.error('Category delete error:', error);
@@ -800,18 +1073,20 @@ app.post('/api/admin/occupations', requireAdmin, async (req, res) => {
     if (!categoryId || !nameEn || !nameHi) {
       return res.status(400).json({ error: 'Category, English name, and Hindi name are required' });
     }
+    const cols = await getCollections();
+    const id = await getNextSequence('occupations');
     const slug = `${slugify(nameEn)}-${Date.now().toString(36).slice(-4)}`;
-    const [created] = await db
-      .insert(occupations)
-      .values({
-        categoryId: Number(categoryId),
-        slug,
-        nameEn: String(nameEn).trim(),
-        nameHi: String(nameHi).trim(),
-        keywords: String(keywords || '').trim(),
-        isPopular: Boolean(isPopular),
-      })
-      .returning();
+    const created = {
+      id,
+      categoryId: Number(categoryId),
+      slug,
+      nameEn: String(nameEn).trim(),
+      nameHi: String(nameHi).trim(),
+      keywords: String(keywords || '').trim(),
+      isPopular: Boolean(isPopular),
+      createdAt: new Date(),
+    };
+    await cols.occupations.insertOne(created);
     res.status(201).json(created);
   } catch (error) {
     console.error('Occupation create error:', error);
@@ -823,17 +1098,19 @@ app.patch('/api/admin/occupations/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { nameEn, nameHi, keywords, isPopular, categoryId } = req.body || {};
-    const [updated] = await db
-      .update(occupations)
-      .set({
-        ...(nameEn ? { nameEn: String(nameEn).trim() } : {}),
-        ...(nameHi ? { nameHi: String(nameHi).trim() } : {}),
-        ...(typeof keywords === 'string' ? { keywords } : {}),
-        ...(typeof isPopular === 'boolean' ? { isPopular } : {}),
-        ...(categoryId ? { categoryId: Number(categoryId) } : {}),
-      })
-      .where(eq(occupations.id, id))
-      .returning();
+    const updates: Record<string, unknown> = {};
+    if (nameEn) updates.nameEn = String(nameEn).trim();
+    if (nameHi) updates.nameHi = String(nameHi).trim();
+    if (typeof keywords === 'string') updates.keywords = keywords;
+    if (typeof isPopular === 'boolean') updates.isPopular = isPopular;
+    if (categoryId) updates.categoryId = Number(categoryId);
+
+    const cols = await getCollections();
+    const updated = await cols.occupations.findOneAndUpdate(
+      { id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
     res.json(updated);
   } catch (error) {
     console.error('Occupation update error:', error);
@@ -844,7 +1121,14 @@ app.patch('/api/admin/occupations/:id', requireAdmin, async (req, res) => {
 app.delete('/api/admin/occupations/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    await db.delete(occupations).where(eq(occupations.id, id));
+    const cols = await getCollections();
+    const linkedPros = await cols.professionals.countDocuments({ occupationId: id });
+    if (linkedPros > 0) {
+      return res
+        .status(400)
+        .json({ error: 'Cannot delete occupation linked to existing professionals.' });
+    }
+    await cols.occupations.deleteOne({ id });
     res.json({ ok: true });
   } catch (error) {
     console.error('Occupation delete error:', error);
@@ -854,21 +1138,18 @@ app.delete('/api/admin/occupations/:id', requireAdmin, async (req, res) => {
 
 app.get('/api/admin/reviews', requireAdmin, async (_req, res) => {
   try {
-    const rows = await db
-      .select({
-        id: reviews.id,
-        professionalId: reviews.professionalId,
-        professionalName: professionals.fullName,
-        customerName: reviews.customerName,
-        rating: reviews.rating,
-        comment: reviews.comment,
-        status: reviews.status,
-        createdAt: reviews.createdAt,
-      })
-      .from(reviews)
-      .innerJoin(professionals, eq(reviews.professionalId, professionals.id))
-      .orderBy(desc(reviews.createdAt));
-    res.json(rows);
+    const cols = await getCollections();
+    const [allReviews, allPros] = await Promise.all([
+      cols.reviews.find({}).sort({ createdAt: -1 }).toArray(),
+      cols.professionals.find({}, { projection: { id: 1, fullName: 1 } }).toArray(),
+    ]);
+    const proMap = new Map(allPros.map((p) => [p.id, p.fullName]));
+    res.json(
+      allReviews.map(({ _id, ...r }) => ({
+        ...r,
+        professionalName: proMap.get(r.professionalId) || 'Unknown',
+      }))
+    );
   } catch (error) {
     console.error('Admin reviews error:', error);
     res.status(500).json({ error: 'Failed to load reviews.' });
@@ -882,11 +1163,23 @@ app.patch('/api/admin/reviews/:id', requireAdmin, async (req, res) => {
     if (!['published', 'hidden'].includes(status)) {
       return res.status(400).json({ error: 'Invalid status' });
     }
-    const [updated] = await db
-      .update(reviews)
-      .set({ status })
-      .where(eq(reviews.id, id))
-      .returning();
+    const cols = await getCollections();
+    const updated = await cols.reviews.findOneAndUpdate(
+      { id },
+      { $set: { status } },
+      { returnDocument: 'after' }
+    );
+    if (updated) {
+      const published = await cols.reviews
+        .find({ professionalId: updated.professionalId, status: 'published' })
+        .toArray();
+      const total = published.reduce((s, r) => s + r.rating, 0);
+      const avg = published.length > 0 ? Number((total / published.length).toFixed(2)) : 0;
+      await cols.professionals.updateOne(
+        { id: updated.professionalId },
+        { $set: { ratingAvg: avg, reviewCount: published.length } }
+      );
+    }
     res.json(updated);
   } catch (error) {
     console.error('Admin review update error:', error);
@@ -897,7 +1190,19 @@ app.patch('/api/admin/reviews/:id', requireAdmin, async (req, res) => {
 app.delete('/api/admin/reviews/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    await db.delete(reviews).where(eq(reviews.id, id));
+    const cols = await getCollections();
+    const deleted = await cols.reviews.findOneAndDelete({ id });
+    if (deleted) {
+      const published = await cols.reviews
+        .find({ professionalId: deleted.professionalId, status: 'published' })
+        .toArray();
+      const total = published.reduce((s, r) => s + r.rating, 0);
+      const avg = published.length > 0 ? Number((total / published.length).toFixed(2)) : 0;
+      await cols.professionals.updateOne(
+        { id: deleted.professionalId },
+        { $set: { ratingAvg: avg, reviewCount: published.length } }
+      );
+    }
     res.json({ ok: true });
   } catch (error) {
     console.error('Admin review delete error:', error);
@@ -907,21 +1212,18 @@ app.delete('/api/admin/reviews/:id', requireAdmin, async (req, res) => {
 
 app.get('/api/admin/enquiries', requireAdmin, async (_req, res) => {
   try {
-    const rows = await db
-      .select({
-        id: enquiries.id,
-        professionalName: professionals.fullName,
-        senderName: enquiries.senderName,
-        senderPhone: enquiries.senderPhone,
-        city: enquiries.city,
-        message: enquiries.message,
-        status: enquiries.status,
-        createdAt: enquiries.createdAt,
-      })
-      .from(enquiries)
-      .innerJoin(professionals, eq(enquiries.professionalId, professionals.id))
-      .orderBy(desc(enquiries.createdAt));
-    res.json(rows);
+    const cols = await getCollections();
+    const [allEnq, allPros] = await Promise.all([
+      cols.enquiries.find({}).sort({ createdAt: -1 }).toArray(),
+      cols.professionals.find({}, { projection: { id: 1, fullName: 1 } }).toArray(),
+    ]);
+    const proMap = new Map(allPros.map((p) => [p.id, p.fullName]));
+    res.json(
+      allEnq.map(({ _id, ...e }) => ({
+        ...e,
+        professionalName: proMap.get(e.professionalId) || 'Unknown',
+      }))
+    );
   } catch (error) {
     console.error('Admin enquiries error:', error);
     res.status(500).json({ error: 'Failed to load enquiries.' });
@@ -930,20 +1232,18 @@ app.get('/api/admin/enquiries', requireAdmin, async (_req, res) => {
 
 app.get('/api/admin/reports', requireAdmin, async (_req, res) => {
   try {
-    const rows = await db
-      .select({
-        id: reports.id,
-        professionalId: reports.professionalId,
-        professionalName: professionals.fullName,
-        reason: reports.reason,
-        details: reports.details,
-        status: reports.status,
-        createdAt: reports.createdAt,
-      })
-      .from(reports)
-      .innerJoin(professionals, eq(reports.professionalId, professionals.id))
-      .orderBy(desc(reports.createdAt));
-    res.json(rows);
+    const cols = await getCollections();
+    const [allReports, allPros] = await Promise.all([
+      cols.reports.find({}).sort({ createdAt: -1 }).toArray(),
+      cols.professionals.find({}, { projection: { id: 1, fullName: 1 } }).toArray(),
+    ]);
+    const proMap = new Map(allPros.map((p) => [p.id, p.fullName]));
+    res.json(
+      allReports.map(({ _id, ...r }) => ({
+        ...r,
+        professionalName: proMap.get(r.professionalId) || 'Unknown',
+      }))
+    );
   } catch (error) {
     console.error('Admin reports error:', error);
     res.status(500).json({ error: 'Failed to load reports.' });
@@ -957,11 +1257,12 @@ app.patch('/api/admin/reports/:id', requireAdmin, async (req, res) => {
     if (!['open', 'reviewed', 'dismissed'].includes(status)) {
       return res.status(400).json({ error: 'Invalid status' });
     }
-    const [updated] = await db
-      .update(reports)
-      .set({ status })
-      .where(eq(reports.id, id))
-      .returning();
+    const cols = await getCollections();
+    const updated = await cols.reports.findOneAndUpdate(
+      { id },
+      { $set: { status } },
+      { returnDocument: 'after' }
+    );
     res.json(updated);
   } catch (error) {
     console.error('Admin report update error:', error);
@@ -971,11 +1272,9 @@ app.patch('/api/admin/reports/:id', requireAdmin, async (req, res) => {
 
 app.get('/api/admin/contact-messages', requireAdmin, async (_req, res) => {
   try {
-    const rows = await db
-      .select()
-      .from(contactMessages)
-      .orderBy(desc(contactMessages.createdAt));
-    res.json(rows);
+    const cols = await getCollections();
+    const rows = await cols.contactMessages.find({}).sort({ createdAt: -1 }).toArray();
+    res.json(rows.map(({ _id, ...c }) => c));
   } catch (error) {
     console.error('Admin contact messages error:', error);
     res.status(500).json({ error: 'Failed to load contact messages.' });
@@ -986,11 +1285,12 @@ app.patch('/api/admin/contact-messages/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const status = req.body?.status === 'resolved' ? 'resolved' : 'unread';
-    const [updated] = await db
-      .update(contactMessages)
-      .set({ status })
-      .where(eq(contactMessages.id, id))
-      .returning();
+    const cols = await getCollections();
+    const updated = await cols.contactMessages.findOneAndUpdate(
+      { id },
+      { $set: { status } },
+      { returnDocument: 'after' }
+    );
     res.json(updated);
   } catch (error) {
     console.error('Admin contact message update error:', error);
@@ -1004,24 +1304,33 @@ app.put('/api/admin/content', requireAdmin, async (req, res) => {
     if (!key || !valueEn || !valueHi) {
       return res.status(400).json({ error: 'Key, English value, and Hindi value are required' });
     }
-    const [updated] = await db
-      .insert(siteContent)
-      .values({
-        key: String(key).trim(),
-        valueEn: String(valueEn).trim(),
-        valueHi: String(valueHi).trim(),
-        updatedAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: siteContent.key,
-        set: {
-          valueEn: String(valueEn).trim(),
-          valueHi: String(valueHi).trim(),
-          updatedAt: new Date(),
+    const cleanKey = String(key).trim();
+    const cols = await getCollections();
+    const existing = await cols.siteContent.findOne({ key: cleanKey });
+    if (existing) {
+      const updated = await cols.siteContent.findOneAndUpdate(
+        { key: cleanKey },
+        {
+          $set: {
+            valueEn: String(valueEn).trim(),
+            valueHi: String(valueHi).trim(),
+            updatedAt: new Date(),
+          },
         },
-      })
-      .returning();
-    res.json(updated);
+        { returnDocument: 'after' }
+      );
+      return res.json(updated);
+    }
+    const id = await getNextSequence('siteContent');
+    const created = {
+      id,
+      key: cleanKey,
+      valueEn: String(valueEn).trim(),
+      valueHi: String(valueHi).trim(),
+      updatedAt: new Date(),
+    };
+    await cols.siteContent.insertOne(created);
+    res.json(created);
   } catch (error) {
     console.error('Admin content update error:', error);
     res.status(500).json({ error: 'Failed to update site content.' });
@@ -1030,8 +1339,9 @@ app.put('/api/admin/content', requireAdmin, async (req, res) => {
 
 app.get('/api/admin/ads', requireAdmin, async (_req, res) => {
   try {
-    const rows = await db.select().from(advertisements).orderBy(desc(advertisements.id));
-    res.json(rows);
+    const cols = await getCollections();
+    const rows = await cols.advertisements.find({}).sort({ id: -1 }).toArray();
+    res.json(rows.map(({ _id, ...a }) => a));
   } catch (error) {
     console.error('Admin ads fetch error:', error);
     res.status(500).json({ error: 'Failed to load advertisements.' });
@@ -1044,18 +1354,20 @@ app.post('/api/admin/ads', requireAdmin, async (req, res) => {
     if (!titleEn || !titleHi || !subtitleEn || !subtitleHi) {
       return res.status(400).json({ error: 'All bilingual fields are required' });
     }
-    const [created] = await db
-      .insert(advertisements)
-      .values({
-        titleEn: String(titleEn).trim(),
-        titleHi: String(titleHi).trim(),
-        subtitleEn: String(subtitleEn).trim(),
-        subtitleHi: String(subtitleHi).trim(),
-        placement: String(placement || 'homepage_banner').trim(),
-        targetUrl: String(targetUrl || '/find').trim(),
-        isActive: true,
-      })
-      .returning();
+    const cols = await getCollections();
+    const id = await getNextSequence('advertisements');
+    const created = {
+      id,
+      titleEn: String(titleEn).trim(),
+      titleHi: String(titleHi).trim(),
+      subtitleEn: String(subtitleEn).trim(),
+      subtitleHi: String(subtitleHi).trim(),
+      placement: String(placement || 'homepage_banner').trim(),
+      targetUrl: String(targetUrl || '/find').trim(),
+      isActive: true,
+      createdAt: new Date(),
+    };
+    await cols.advertisements.insertOne(created);
     res.status(201).json(created);
   } catch (error) {
     console.error('Admin ad create error:', error);
@@ -1067,11 +1379,12 @@ app.patch('/api/admin/ads/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const isActive = Boolean(req.body?.isActive);
-    const [updated] = await db
-      .update(advertisements)
-      .set({ isActive })
-      .where(eq(advertisements.id, id))
-      .returning();
+    const cols = await getCollections();
+    const updated = await cols.advertisements.findOneAndUpdate(
+      { id },
+      { $set: { isActive } },
+      { returnDocument: 'after' }
+    );
     res.json(updated);
   } catch (error) {
     console.error('Admin ad toggle error:', error);
@@ -1082,7 +1395,8 @@ app.patch('/api/admin/ads/:id', requireAdmin, async (req, res) => {
 app.delete('/api/admin/ads/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    await db.delete(advertisements).where(eq(advertisements.id, id));
+    const cols = await getCollections();
+    await cols.advertisements.deleteOne({ id });
     res.json({ ok: true });
   } catch (error) {
     console.error('Admin ad delete error:', error);
@@ -1090,9 +1404,409 @@ app.delete('/api/admin/ads/:id', requireAdmin, async (req, res) => {
   }
 });
 
+// ---------- JOBS & CAREERS ROUTES ----------
+
+function escapeJobRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+app.get('/api/jobs', async (req, res) => {
+  try {
+    await ensureSeeded();
+    const cols = await getCollections();
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+    const jobType = typeof req.query.jobType === 'string' ? req.query.jobType.trim() : '';
+    const department = typeof req.query.department === 'string' ? req.query.department.trim() : '';
+
+    const conditions: Array<Record<string, unknown>> = [
+      { isActive: true },
+      { $or: [{ status: 'approved' }, { status: { $exists: false } }] },
+    ];
+    if (q) {
+      const rx = new RegExp(escapeJobRegex(q), 'i');
+      conditions.push({
+        $or: [
+          { titleEn: rx },
+          { titleHi: rx },
+          { departmentEn: rx },
+          { departmentHi: rx },
+          { skills: rx },
+          { descriptionEn: rx },
+          { descriptionHi: rx },
+          { city: rx },
+        ],
+      });
+    }
+    if (city) {
+      conditions.push({ city: new RegExp(escapeJobRegex(city), 'i') });
+    }
+    if (jobType) {
+      conditions.push({ jobType: new RegExp(escapeJobRegex(jobType), 'i') });
+    }
+    if (department) {
+      conditions.push({
+        $or: [
+          { departmentEn: new RegExp(escapeJobRegex(department), 'i') },
+          { departmentHi: new RegExp(escapeJobRegex(department), 'i') },
+        ],
+      });
+    }
+
+    const jobsList = await cols.jobs
+      .find({ $and: conditions })
+      .sort({ id: -1 })
+      .toArray();
+
+    res.json(jobsList.map(({ _id, ...j }) => j));
+  } catch (error) {
+    console.error('Jobs search error:', error);
+    res.status(500).json({ error: 'Failed to load job openings.' });
+  }
+});
+
+app.post('/api/jobs/apply', async (req, res) => {
+  try {
+    const clientIp = req.ip || 'unknown';
+    if (!checkRateLimit(`jobapply:${clientIp}`, 10)) {
+      return res.status(429).json({ error: 'Too many applications. Please wait a minute.' });
+    }
+
+    await ensureSeeded();
+    const {
+      jobId,
+      jobTitle,
+      applicantName,
+      email,
+      phone,
+      city,
+      experience,
+      preferredRole,
+      portfolioUrl,
+      coverNote,
+      cvFileName,
+      cvMimeType,
+      cvFileSize,
+      cvDataUrl,
+      websiteUrl,
+    } = req.body || {};
+
+    if (websiteUrl) {
+      return res.status(200).json({ ok: true });
+    }
+
+    if (!applicantName || typeof applicantName !== 'string' || applicantName.trim().length < 2) {
+      return res.status(400).json({ error: 'Full name is required.' });
+    }
+    if (!email || typeof email !== 'string' || !email.includes('@')) {
+      return res.status(400).json({ error: 'Valid email address is required.' });
+    }
+    if (!phone || typeof phone !== 'string' || phone.trim().length < 7) {
+      return res.status(400).json({ error: 'Valid mobile number is required.' });
+    }
+    if (!cvDataUrl || typeof cvDataUrl !== 'string' || !cvDataUrl.startsWith('data:')) {
+      return res.status(400).json({ error: 'Please upload or drop your CV file (PDF, DOC, or DOCX).' });
+    }
+    if (cvDataUrl.length > 4_000_000) {
+      return res.status(400).json({ error: 'CV file is too large (max ~2.5 MB).' });
+    }
+
+    const cols = await getCollections();
+    const numericJobId = jobId ? Number(jobId) : null;
+    let resolvedTitle =
+      typeof jobTitle === 'string' && jobTitle.trim()
+        ? jobTitle.trim().slice(0, 160)
+        : 'General CV Drop';
+    let jobOwnerUserId: number | null = null;
+
+    if (numericJobId && Number.isInteger(numericJobId)) {
+      const foundJob = await cols.jobs.findOne({ id: numericJobId });
+      if (foundJob) {
+        resolvedTitle = foundJob.titleEn;
+        jobOwnerUserId = foundJob.postedByUserId ?? null;
+      }
+    }
+
+    const appId = await getNextSequence('jobApplications');
+    const created = {
+      id: appId,
+      jobId: numericJobId && Number.isInteger(numericJobId) ? numericJobId : null,
+      jobOwnerUserId,
+      jobTitle: resolvedTitle,
+      applicantName: applicantName.trim().slice(0, 120),
+      email: email.trim().toLowerCase().slice(0, 160),
+      phone: phone.trim().slice(0, 30),
+      city: typeof city === 'string' ? city.trim().slice(0, 80) : '',
+      experience: typeof experience === 'string' ? experience.trim().slice(0, 80) : '',
+      preferredRole: typeof preferredRole === 'string' ? preferredRole.trim().slice(0, 120) : '',
+      portfolioUrl: typeof portfolioUrl === 'string' ? portfolioUrl.trim().slice(0, 300) : '',
+      coverNote: typeof coverNote === 'string' ? coverNote.trim().slice(0, 2000) : '',
+      cvFileName: typeof cvFileName === 'string' ? cvFileName.trim().slice(0, 160) : 'resume.pdf',
+      cvMimeType: typeof cvMimeType === 'string' ? cvMimeType.trim().slice(0, 120) : 'application/pdf',
+      cvFileSize: Number(cvFileSize) || 0,
+      cvDataUrl,
+      status: 'new' as const,
+      createdAt: new Date(),
+    };
+
+    await cols.jobApplications.insertOne(created);
+    const { cvDataUrl: _omit, ...safeCreated } = created;
+    res.status(201).json(safeCreated);
+  } catch (error) {
+    console.error('Job application error:', error);
+    res.status(500).json({ error: 'Failed to submit job application.' });
+  }
+});
+
+app.get('/api/professional/jobs', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const cols = await getCollections();
+    const list = await cols.jobs
+      .find({ postedByUserId: req.dbUser!.id })
+      .sort({ id: -1 })
+      .toArray();
+    res.json(list.map(({ _id, ...j }) => j));
+  } catch (error) {
+    console.error('Provider jobs fetch error:', error);
+    res.status(500).json({ error: 'Failed to load your posted jobs.' });
+  }
+});
+
+app.post('/api/professional/jobs', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const cols = await getCollections();
+    const pro = await cols.professionals.findOne({ userId: req.dbUser!.id });
+    if (!pro && req.dbUser!.role !== 'professional' && req.dbUser!.role !== 'admin') {
+      return res.status(403).json({
+        error: 'Only registered Service Providers can post job openings.',
+      });
+    }
+
+    const {
+      titleEn,
+      titleHi,
+      departmentEn,
+      departmentHi,
+      city,
+      jobType,
+      experience,
+      salaryRange,
+      skills,
+      descriptionEn,
+      descriptionHi,
+    } = req.body || {};
+
+    if (!titleEn || typeof titleEn !== 'string' || titleEn.trim().length < 2) {
+      return res.status(400).json({ error: 'Job title is required.' });
+    }
+    if (!city || typeof city !== 'string' || city.trim().length < 2) {
+      return res.status(400).json({ error: 'City / location is required.' });
+    }
+    if (!descriptionEn || typeof descriptionEn !== 'string' || descriptionEn.trim().length < 10) {
+      return res.status(400).json({ error: 'Job description (at least 10 characters) is required.' });
+    }
+
+    const id = await getNextSequence('jobs');
+    const created = {
+      id,
+      titleEn: titleEn.trim().slice(0, 140),
+      titleHi: typeof titleHi === 'string' && titleHi.trim() ? titleHi.trim().slice(0, 140) : titleEn.trim().slice(0, 140),
+      departmentEn: typeof departmentEn === 'string' && departmentEn.trim() ? departmentEn.trim().slice(0, 80) : 'Service & Field Work',
+      departmentHi: typeof departmentHi === 'string' && departmentHi.trim() ? departmentHi.trim().slice(0, 80) : 'सेवा एवं फील्ड कार्य',
+      city: city.trim().slice(0, 80),
+      jobType: typeof jobType === 'string' && jobType.trim() ? jobType.trim().slice(0, 50) : 'Full-Time',
+      experience: typeof experience === 'string' && experience.trim() ? experience.trim().slice(0, 60) : '0–3 years',
+      salaryRange: typeof salaryRange === 'string' && salaryRange.trim() ? salaryRange.trim().slice(0, 80) : 'As per experience',
+      skills: typeof skills === 'string' ? skills.trim().slice(0, 300) : '',
+      descriptionEn: descriptionEn.trim().slice(0, 2000),
+      descriptionHi: typeof descriptionHi === 'string' && descriptionHi.trim() ? descriptionHi.trim().slice(0, 2000) : descriptionEn.trim().slice(0, 2000),
+      postedByUserId: req.dbUser!.id,
+      postedByName: pro?.fullName || req.dbUser!.name,
+      status: 'pending' as const,
+      isActive: true,
+      createdAt: new Date(),
+    };
+
+    await cols.jobs.insertOne(created);
+    res.status(201).json(created);
+  } catch (error) {
+    console.error('Provider job create error:', error);
+    res.status(500).json({ error: 'Failed to submit job opening.' });
+  }
+});
+
+app.delete('/api/professional/jobs/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const id = Number(req.params.id);
+    const cols = await getCollections();
+    const deleted = await cols.jobs.findOneAndDelete({
+      id,
+      postedByUserId: req.dbUser!.id,
+    });
+    if (!deleted) {
+      return res.status(404).json({ error: 'Job not found' });
+    }
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Provider job delete error:', error);
+    res.status(500).json({ error: 'Failed to delete job.' });
+  }
+});
+
+app.get('/api/professional/job-applications', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const cols = await getCollections();
+    const apps = await cols.jobApplications
+      .find({ jobOwnerUserId: req.dbUser!.id })
+      .sort({ createdAt: -1 })
+      .toArray();
+    res.json(apps.map(({ _id, ...a }) => a));
+  } catch (error) {
+    console.error('Job poster applications error:', error);
+    res.status(500).json({ error: 'Failed to load applications for your jobs.' });
+  }
+});
+
+app.patch('/api/professional/job-applications/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const id = Number(req.params.id);
+    const status = req.body?.status;
+    if (!['new', 'shortlisted', 'reviewed', 'rejected'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid application status' });
+    }
+    const cols = await getCollections();
+    const updated = await cols.jobApplications.findOneAndUpdate(
+      { id, jobOwnerUserId: req.dbUser!.id },
+      { $set: { status } },
+      { returnDocument: 'after' }
+    );
+    if (!updated) {
+      return res.status(403).json({
+        error: 'Forbidden: Only the job poster can update applications for this job.',
+      });
+    }
+    res.json(updated);
+  } catch (error) {
+    console.error('Job poster application update error:', error);
+    res.status(500).json({ error: 'Failed to update application.' });
+  }
+});
+
+app.get('/api/admin/jobs', requireAdmin, async (_req, res) => {
+  try {
+    const cols = await getCollections();
+    const list = await cols.jobs.find({}).sort({ id: -1 }).toArray();
+    res.json(list.map(({ _id, ...j }) => j));
+  } catch (error) {
+    console.error('Admin jobs load error:', error);
+    res.status(500).json({ error: 'Failed to load jobs.' });
+  }
+});
+
+app.post('/api/admin/jobs', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const {
+      titleEn,
+      titleHi,
+      departmentEn,
+      departmentHi,
+      city,
+      jobType,
+      experience,
+      salaryRange,
+      skills,
+      descriptionEn,
+      descriptionHi,
+    } = req.body || {};
+
+    if (!titleEn || !city || !descriptionEn) {
+      return res.status(400).json({ error: 'Job title, city, and description are required.' });
+    }
+
+    const cols = await getCollections();
+    const id = await getNextSequence('jobs');
+    const created = {
+      id,
+      titleEn: String(titleEn).trim(),
+      titleHi: String(titleHi || titleEn).trim(),
+      departmentEn: String(departmentEn || 'Operations').trim(),
+      departmentHi: String(departmentHi || departmentEn || 'संचालन').trim(),
+      city: String(city).trim(),
+      jobType: String(jobType || 'Full-Time').trim(),
+      experience: String(experience || '0–3 years').trim(),
+      salaryRange: String(salaryRange || 'Competitive').trim(),
+      skills: String(skills || '').trim(),
+      descriptionEn: String(descriptionEn).trim(),
+      descriptionHi: String(descriptionHi || descriptionEn).trim(),
+      postedByUserId: req.dbUser!.id,
+      postedByName: 'OURHELPS Admin',
+      status: 'approved' as const,
+      isActive: true,
+      createdAt: new Date(),
+    };
+    await cols.jobs.insertOne(created);
+    res.status(201).json(created);
+  } catch (error) {
+    console.error('Admin job create error:', error);
+    res.status(500).json({ error: 'Failed to create job.' });
+  }
+});
+
+app.patch('/api/admin/jobs/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { isActive, status } = req.body || {};
+    const updates: Record<string, unknown> = {};
+    if (typeof isActive === 'boolean') updates.isActive = isActive;
+    if (['pending', 'approved', 'rejected'].includes(status)) {
+      updates.status = status;
+    }
+    const cols = await getCollections();
+    const updated = await cols.jobs.findOneAndUpdate(
+      { id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    res.json(updated);
+  } catch (error) {
+    console.error('Admin job toggle error:', error);
+    res.status(500).json({ error: 'Failed to update job.' });
+  }
+});
+
+app.delete('/api/admin/jobs/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const cols = await getCollections();
+    await cols.jobs.deleteOne({ id });
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Admin job delete error:', error);
+    res.status(500).json({ error: 'Failed to delete job.' });
+  }
+});
+
+app.get('/api/admin/job-applications', requireAdmin, async (_req, res) => {
+  return res.status(403).json({
+    error: 'Forbidden: Only the job poster can view job applications. Super Admin can only approve jobs for listing.',
+  });
+});
+
+app.patch('/api/admin/job-applications/:id', requireAdmin, async (_req, res) => {
+  return res.status(403).json({
+    error: 'Forbidden: Only the job poster can manage job applications. Super Admin can only approve jobs for listing.',
+  });
+});
+
 // ---------- VITE / STATIC FRONTEND SERVING ----------
 
 async function startServer() {
+  try {
+    await ensureSeeded();
+  } catch (err) {
+    console.error('Initial MongoDB seed check failed (will retry on first request):', err);
+  }
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

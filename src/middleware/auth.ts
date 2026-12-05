@@ -1,11 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { DecodedIdToken } from 'firebase-admin/auth';
-import { eq } from 'drizzle-orm';
-import { adminAuth } from '../lib/firebase-admin.ts';
-import { db } from '../db/index.ts';
-import { users } from '../db/schema.ts';
-
-const INITIAL_ADMIN_EMAIL = 'bhimkumarbohara@gmail.com';
+import { getCollections } from '../db/index.ts';
+import { verifyAuthToken } from '../lib/auth.ts';
 
 export interface DbUser {
   id: number;
@@ -13,62 +8,61 @@ export interface DbUser {
   email: string;
   name: string;
   phone: string;
-  role: string;
-  preferredLanguage: string;
+  city?: string;
+  role: 'customer' | 'professional' | 'admin';
+  preferredLanguage: 'en' | 'hi';
   isActive: boolean;
 }
 
 export interface AuthRequest extends Request {
-  user?: DecodedIdToken;
   dbUser?: DbUser;
 }
 
-export async function getOrCreateUser(
-  uid: string,
-  email: string,
-  name?: string
-): Promise<DbUser> {
-  const normalizedEmail = (email || '').trim().toLowerCase();
-  const isInitialAdmin = normalizedEmail === INITIAL_ADMIN_EMAIL;
-
-  const existing = await db
-    .select()
-    .from(users)
-    .where(eq(users.uid, uid))
-    .limit(1);
-
-  if (existing.length > 0) {
-    const current = existing[0];
-    if (isInitialAdmin && current.role !== 'admin') {
-      const updated = await db
-        .update(users)
-        .set({ role: 'admin', email: normalizedEmail || current.email })
-        .where(eq(users.id, current.id))
-        .returning();
-      return updated[0];
-    }
-    return current;
+function extractToken(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token) return token;
   }
+  const cookieHeader = req.headers.cookie;
+  if (cookieHeader) {
+    const cookies = cookieHeader.split(';');
+    for (const item of cookies) {
+      const idx = item.indexOf('=');
+      if (idx > -1) {
+        const key = item.slice(0, idx).trim();
+        const val = item.slice(idx + 1).trim();
+        if (key === 'ourhelps_token' && val) {
+          return decodeURIComponent(val);
+        }
+      }
+    }
+  }
+  return null;
+}
 
-  const inserted = await db
-    .insert(users)
-    .values({
-      uid,
-      email: normalizedEmail,
-      name: name || normalizedEmail.split('@')[0] || 'User',
-      role: isInitialAdmin ? 'admin' : 'customer',
-      preferredLanguage: 'en',
-      isActive: true,
-    })
-    .onConflictDoUpdate({
-      target: users.uid,
-      set: {
-        email: normalizedEmail,
-      },
-    })
-    .returning();
-
-  return inserted[0];
+function sanitizeUser(doc: {
+  id: number;
+  uid: string;
+  email: string;
+  name: string;
+  phone: string;
+  city?: string;
+  role: 'customer' | 'professional' | 'admin';
+  preferredLanguage: 'en' | 'hi';
+  isActive: boolean;
+}): DbUser {
+  return {
+    id: doc.id,
+    uid: doc.uid,
+    email: doc.email,
+    name: doc.name,
+    phone: doc.phone,
+    city: doc.city || '',
+    role: doc.role,
+    preferredLanguage: doc.preferredLanguage,
+    isActive: doc.isActive,
+  };
 }
 
 export const requireAuth = async (
@@ -76,28 +70,30 @@ export const requireAuth = async (
   res: Response,
   next: NextFunction
 ) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Unauthorized: Missing token' });
+  const token = extractToken(req);
+  if (!token) {
+    return res.status(401).json({ error: 'Unauthorized: Please sign in first.' });
   }
 
-  const token = authHeader.split('Bearer ')[1];
+  const decoded = verifyAuthToken(token);
+  if (!decoded) {
+    return res.status(401).json({ error: 'Unauthorized: Session expired or invalid.' });
+  }
+
   try {
-    const decodedToken = await adminAuth.verifyIdToken(token);
-    req.user = decodedToken;
-    const dbUser = await getOrCreateUser(
-      decodedToken.uid,
-      decodedToken.email || '',
-      decodedToken.name
-    );
-    if (!dbUser.isActive) {
-      return res.status(403).json({ error: 'Account is suspended' });
+    const { users } = await getCollections();
+    const user = await users.findOne({ id: decoded.sub });
+    if (!user) {
+      return res.status(401).json({ error: 'Unauthorized: Account not found.' });
     }
-    req.dbUser = dbUser;
+    if (!user.isActive) {
+      return res.status(403).json({ error: 'Account is suspended. Contact support.' });
+    }
+    req.dbUser = sanitizeUser(user);
     next();
   } catch (error) {
-    console.error('Error verifying Firebase ID token:', error);
-    return res.status(401).json({ error: 'Unauthorized: Invalid token' });
+    console.error('Auth verification error:', error);
+    return res.status(500).json({ error: 'Authentication verification failed.' });
   }
 };
 
@@ -106,24 +102,22 @@ export const optionalAuth = async (
   _res: Response,
   next: NextFunction
 ) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const token = extractToken(req);
+  if (!token) {
     return next();
   }
-  const token = authHeader.split('Bearer ')[1];
+  const decoded = verifyAuthToken(token);
+  if (!decoded) {
+    return next();
+  }
   try {
-    const decodedToken = await adminAuth.verifyIdToken(token);
-    req.user = decodedToken;
-    const dbUser = await getOrCreateUser(
-      decodedToken.uid,
-      decodedToken.email || '',
-      decodedToken.name
-    );
-    if (dbUser.isActive) {
-      req.dbUser = dbUser;
+    const { users } = await getCollections();
+    const user = await users.findOne({ id: decoded.sub });
+    if (user && user.isActive) {
+      req.dbUser = sanitizeUser(user);
     }
   } catch {
-    // Ignore invalid optional token and continue unauthenticated
+    // Continue unauthenticated on optional auth error
   }
   next();
 };
@@ -135,7 +129,7 @@ export const requireAdmin = async (
 ) => {
   await requireAuth(req, res, async () => {
     if (!req.dbUser || req.dbUser.role !== 'admin') {
-      return res.status(403).json({ error: 'Forbidden: Admin access required' });
+      return res.status(403).json({ error: 'Forbidden: Administrator access required.' });
     }
     next();
   });

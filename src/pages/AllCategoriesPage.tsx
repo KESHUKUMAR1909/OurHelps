@@ -38,7 +38,7 @@ export const AllCategoriesPage: React.FC = () => {
             >
               <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-4 sm:flex-row sm:items-center dark:border-slate-800">
                 <div className="flex items-center gap-3.5">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-700 dark:bg-indigo-950 dark:text-indigo-300">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-400">
                     <CategoryIcon name={cat.icon} className="h-5 w-5" />
                   </span>
                   <div>
@@ -54,7 +54,7 @@ export const AllCategoriesPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => navigate(`/find?category=${encodeURIComponent(cat.slug)}`)}
-                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline dark:text-indigo-300 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 text-sm font-bold text-orange-700 hover:underline dark:text-orange-400 whitespace-nowrap shrink-0"
                 >
                   <span>
                     {lang === 'hi' ? 'प्रोफेशनल्स देखें' : 'Find in Category'}

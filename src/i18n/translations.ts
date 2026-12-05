@@ -89,7 +89,7 @@ export const translations = {
       reportProfile: 'Report Incorrect Profile',
       reviewsTitle: 'Customer Ratings & Reviews',
       writeReview: 'Write a Review',
-      signInToReview: 'Sign in with Google to submit a verified customer review.',
+      signInToReview: 'Sign in to submit a verified customer review.',
     },
     footer: {
       platform: 'Platform',
@@ -190,7 +190,7 @@ export const translations = {
       reportProfile: 'गलत प्रोफ़ाइल की रिपोर्ट करें',
       reviewsTitle: 'ग्राहक रेटिंग और समीक्षाएं',
       writeReview: 'समीक्षा लिखें',
-      signInToReview: 'समीक्षा लिखने के लिए कृपया Google से लॉगिन करें।',
+      signInToReview: 'समीक्षा लिखने के लिए कृपया लॉगिन करें।',
     },
     footer: {
       platform: 'प्लेटफ़ॉर्म',

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MapPin, Mic, MicOff, Search } from 'lucide-react';
+import { Briefcase, MapPin, Mic, MicOff, Search, UserCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { getCopy } from '../i18n/translations';
 
@@ -28,14 +28,13 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   initialCategory = '',
   initialCity = '',
   onSearch,
-  compact = false,
 }) => {
-  const { lang, bootstrap, navigate, firebaseUser, getIdToken, showToast } = useApp();
+  const { lang, bootstrap, navigate, authUser, getIdToken, selectedCity, showToast } = useApp();
   const t = getCopy(lang);
 
   const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState(initialCategory);
-  const [city, setCity] = useState(initialCity);
+  const [city, setCity] = useState(initialCity || selectedCity);
   const [suggestions, setSuggestions] = useState<SuggestionResult | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [listening, setListening] = useState(false);
@@ -50,8 +49,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   }, [initialCategory]);
 
   useEffect(() => {
-    setCity(initialCity);
-  }, [initialCity]);
+    setCity(initialCity || selectedCity);
+  }, [initialCity, selectedCity]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -84,7 +83,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   }, [query]);
 
   const recordSearch = async (qVal: string, catVal: string, cityVal: string) => {
-    if (!firebaseUser || !qVal.trim()) return;
+    if (!authUser || !qVal.trim()) return;
     try {
       const token = await getIdToken();
       if (!token) return;
@@ -184,13 +183,30 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           e.preventDefault();
           executeSearch();
         }}
-        className={`grid grid-cols-1 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900 ${
-          compact ? 'lg:grid-cols-12' : 'lg:grid-cols-12'
-        }`}
+        className="grid grid-cols-1 gap-2 rounded-2xl border-2 border-stone-200 bg-white p-2 shadow-lg shadow-stone-900/5 dark:border-stone-700 dark:bg-[#131720] lg:grid-cols-12"
       >
-        {/* 1. Occupation or Service */}
+        {/* 1. City / Area / PIN */}
+        <div className="relative flex items-center lg:col-span-3 border-b border-stone-100 pb-2 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-2 dark:border-stone-800">
+          <MapPin className="pointer-events-none absolute left-3 h-4 w-4 text-orange-600 dark:text-orange-400" />
+          <input
+            type="text"
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            list="ourhelps-cities-list"
+            placeholder={t.hero.cityPlaceholder}
+            aria-label={t.hero.cityPlaceholder}
+            className="h-11 w-full rounded-xl bg-[#FAF8F5] pl-9 pr-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 dark:bg-[#0B0E14] dark:text-stone-100 dark:focus:bg-stone-900"
+          />
+          <datalist id="ourhelps-cities-list">
+            {bootstrap?.cities.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </div>
+
+        {/* 2. Occupation or Service Query */}
         <div className="relative flex items-center lg:col-span-5">
-          <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-stone-400" />
           <input
             type="text"
             value={query}
@@ -201,7 +217,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
             }}
             placeholder={t.hero.searchPlaceholder}
             aria-label={t.hero.searchPlaceholder}
-            className="h-11 w-full rounded-xl bg-slate-50 pl-10 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-900"
+            className="h-11 w-full rounded-xl bg-[#FAF8F5] pl-10 pr-10 text-sm font-medium text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 dark:bg-[#0B0E14] dark:text-stone-100 dark:focus:bg-stone-900"
           />
           <button
             type="button"
@@ -211,20 +227,20 @@ export const SearchBar: React.FC<SearchBarProps> = ({
             className={`absolute right-2 flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
               listening
                 ? 'bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-300'
-                : 'text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800'
+                : 'text-stone-500 hover:bg-stone-200/70 dark:text-stone-400 dark:hover:bg-stone-800'
             }`}
           >
             {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
           </button>
         </div>
 
-        {/* 2. Category Dropdown */}
-        <div className="lg:col-span-3">
+        {/* 3. Category Dropdown */}
+        <div className="lg:col-span-2">
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             aria-label={t.hero.categoryPlaceholder}
-            className="h-11 w-full rounded-xl bg-slate-50 px-3.5 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-900"
+            className="h-11 w-full rounded-xl bg-[#FAF8F5] px-3 text-sm font-medium text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 dark:bg-[#0B0E14] dark:text-stone-100 dark:focus:bg-stone-900"
           >
             <option value="">{t.hero.categoryPlaceholder}</option>
             {bootstrap?.categories.map((cat) => (
@@ -235,43 +251,26 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           </select>
         </div>
 
-        {/* 3. City / Location */}
-        <div className="relative flex items-center lg:col-span-2">
-          <MapPin className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            value={city}
-            onChange={(e) => setCity(e.target.value)}
-            list="ourhelps-cities-list"
-            placeholder={t.hero.cityPlaceholder}
-            aria-label={t.hero.cityPlaceholder}
-            className="h-11 w-full rounded-xl bg-slate-50 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-900"
-          />
-          <datalist id="ourhelps-cities-list">
-            {bootstrap?.cities.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </div>
-
         {/* 4. Search Button */}
         <div className="lg:col-span-2">
           <button
             type="submit"
-            className="h-11 w-full rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 text-sm font-semibold text-white hover:from-blue-700 hover:to-indigo-700 transition-colors whitespace-nowrap shrink-0"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 text-sm font-bold text-white hover:bg-orange-700 transition-colors whitespace-nowrap"
           >
-            {listening ? t.hero.voiceListening : t.hero.searchBtn}
+            <Search className="h-4 w-4" />
+            <span>{listening ? t.hero.voiceListening : t.hero.searchBtn}</span>
           </button>
         </div>
       </form>
 
-      {/* Instant Autocomplete Suggestions Dropdown */}
+      {/* Instant Autocomplete Dropdown */}
       {showSuggestions && hasAnySuggestion && (
-        <div className="absolute left-0 right-0 top-full z-30 mt-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+        <div className="absolute left-0 right-0 top-full z-30 mt-2 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-2xl dark:border-stone-700 dark:bg-[#131720]">
           {suggestions!.occupations.length > 0 && (
             <div className="mb-2">
-              <div className="px-2 py-1 text-xs font-semibold text-slate-400">
-                {lang === 'hi' ? 'सुझाए गए व्यवसाय' : 'Matching Occupations'}
+              <div className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-stone-400">
+                <Briefcase className="h-3 w-3" />
+                <span>{lang === 'hi' ? 'सुझाए गए व्यवसाय' : 'Matching Services'}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                 {suggestions!.occupations.map((occ) => (
@@ -283,10 +282,10 @@ export const SearchBar: React.FC<SearchBarProps> = ({
                       setQuery(label);
                       executeSearch(occ.nameEn, category, city);
                     }}
-                    className="flex items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm text-slate-800 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className="flex items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-stone-800 hover:bg-orange-50 dark:text-stone-200 dark:hover:bg-stone-800"
                   >
-                    <span className="font-medium">{lang === 'hi' ? occ.nameHi : occ.nameEn}</span>
-                    <span className="text-xs text-slate-400">
+                    <span className="font-semibold">{lang === 'hi' ? occ.nameHi : occ.nameEn}</span>
+                    <span className="text-xs text-stone-400">
                       {lang === 'hi' ? occ.nameEn : occ.nameHi}
                     </span>
                   </button>
@@ -296,9 +295,10 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           )}
 
           {suggestions!.professionals.length > 0 && (
-            <div className="border-t border-slate-100 pt-2 dark:border-slate-800">
-              <div className="px-2 py-1 text-xs font-semibold text-slate-400">
-                {lang === 'hi' ? 'प्रोफेशनल्स' : 'Professionals'}
+            <div className="border-t border-stone-100 pt-2 dark:border-stone-800">
+              <div className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-stone-400">
+                <UserCheck className="h-3 w-3" />
+                <span>{lang === 'hi' ? 'सत्यापित प्रोफेशनल्स' : 'Verified Professionals'}</span>
               </div>
               {suggestions!.professionals.map((pro) => (
                 <button
@@ -308,10 +308,10 @@ export const SearchBar: React.FC<SearchBarProps> = ({
                     setShowSuggestions(false);
                     navigate(`/professional/${pro.id}`);
                   }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm text-slate-800 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-stone-800 hover:bg-orange-50 dark:text-stone-200 dark:hover:bg-stone-800"
                 >
-                  <span className="font-medium">{pro.fullName}</span>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                  <span className="font-semibold">{pro.fullName}</span>
+                  <span className="text-xs text-stone-500 dark:text-stone-400">
                     {lang === 'hi' ? pro.occupationNameHi : pro.occupationNameEn} · {pro.city}
                   </span>
                 </button>

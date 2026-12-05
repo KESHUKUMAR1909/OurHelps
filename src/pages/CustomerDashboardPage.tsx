@@ -6,45 +6,46 @@ export const CustomerDashboardPage: React.FC = () => {
   const {
     lang,
     setLang,
-    firebaseUser,
+    authUser,
     dashboard,
     refreshDashboard,
     getIdToken,
     toggleFavorite,
-    loginWithGoogle,
     navigate,
     showToast,
   } = useApp();
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [city, setCity] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (dashboard?.user) {
       setName(dashboard.user.name || '');
       setPhone(dashboard.user.phone || '');
+      setCity(dashboard.user.city || '');
     }
   }, [dashboard]);
 
-  if (!firebaseUser) {
+  if (!authUser) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
-          <h1 className="font-display text-2xl font-bold text-slate-950 dark:text-white">
+        <div className="rounded-3xl border border-stone-200 bg-white p-8 dark:border-stone-800 dark:bg-[#131720]">
+          <h1 className="font-display text-2xl font-extrabold text-stone-950 dark:text-white">
             {lang === 'hi' ? 'ग्राहक डैशबोर्ड' : 'Customer Dashboard'}
           </h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
             {lang === 'hi'
               ? 'अपने सहेजे गए प्रोफेशनल, पूछताछ और हालिया खोजें देखने के लिए साइन इन करें।'
               : 'Sign in to view your saved professionals, sent enquiries, and recent searches.'}
           </p>
           <button
             type="button"
-            onClick={loginWithGoogle}
-            className="mt-6 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white"
+            onClick={() => navigate('/login')}
+            className="mt-6 rounded-xl bg-orange-600 px-6 py-3 text-sm font-bold text-white hover:bg-orange-700"
           >
-            {lang === 'hi' ? 'Google से लॉगिन करें' : 'Continue with Google'}
+            {lang === 'hi' ? 'लॉगिन / साइन अप करें' : 'Sign In / Create Account'}
           </button>
         </div>
       </div>
@@ -60,9 +61,9 @@ export const CustomerDashboardPage: React.FC = () => {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ name, phone, preferredLanguage: lang }),
+        body: JSON.stringify({ name, phone, city, preferredLanguage: lang }),
       });
       if (res.ok) {
         await refreshDashboard();
@@ -75,10 +76,9 @@ export const CustomerDashboardPage: React.FC = () => {
 
   const clearHistory = async () => {
     const token = await getIdToken();
-    if (!token) return;
     await fetch('/api/recent-searches', {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     await refreshDashboard();
     showToast(lang === 'hi' ? 'खोज इतिहास साफ़ किया गया' : 'Recent searches cleared');
@@ -88,42 +88,40 @@ export const CustomerDashboardPage: React.FC = () => {
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h1 className="font-display text-3xl font-bold text-slate-950 dark:text-white">
+          <h1 className="font-display text-3xl font-extrabold text-stone-950 dark:text-white">
             {lang === 'hi' ? 'ग्राहक डैशबोर्ड' : 'Customer Dashboard'}
           </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {dashboard?.user.email}
+          <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
+            {authUser.name} · {authUser.email}
           </p>
         </div>
         <button
           type="button"
           onClick={() => navigate('/find')}
-          className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 whitespace-nowrap shrink-0"
+          className="rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-orange-700 whitespace-nowrap shrink-0"
         >
           {lang === 'hi' ? 'नए प्रोफेशनल खोजें' : 'Find More Professionals'}
         </button>
       </div>
 
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
-        {/* Left 8 Cols: Favorites, Enquiries, Recent Searches */}
         <div className="space-y-8 lg:col-span-8">
-          {/* Saved Favorites */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+          <section className="rounded-3xl border border-stone-200 bg-white p-6 dark:border-stone-800 dark:bg-[#131720]">
             <div className="flex items-center gap-2">
-              <Heart className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
-              <h2 className="font-display text-lg font-bold text-slate-950 dark:text-white">
+              <Heart className="h-5 w-5 text-orange-600" />
+              <h2 className="font-display text-lg font-extrabold text-stone-950 dark:text-white">
                 {lang === 'hi' ? 'सहेजे गए पसंदीदा प्रोफेशनल' : 'Saved Favourite Professionals'}
               </h2>
             </div>
 
             {!dashboard?.favorites.length ? (
-              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+              <p className="mt-4 text-sm text-stone-500 dark:text-stone-400">
                 {lang === 'hi'
                   ? 'आपने अभी तक किसी प्रोफेशनल को सहेजा नहीं है।'
                   : 'You have not saved any favourite professionals yet.'}
               </p>
             ) : (
-              <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="mt-4 divide-y divide-stone-100 dark:divide-stone-800">
                 {dashboard.favorites.map((fav) => (
                   <div
                     key={fav.favoriteId}
@@ -133,11 +131,11 @@ export const CustomerDashboardPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => navigate(`/professional/${fav.id}`)}
-                        className="font-display text-sm font-bold text-slate-900 hover:text-blue-700 dark:text-white"
+                        className="font-display text-sm font-extrabold text-stone-900 hover:text-orange-600 dark:text-white"
                       >
                         {fav.fullName}
                       </button>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-stone-500 dark:text-stone-400">
                         {lang === 'hi' ? fav.occupationNameHi : fav.occupationNameEn} ·{' '}
                         {fav.city} · {fav.expectedCharges}
                       </p>
@@ -146,14 +144,14 @@ export const CustomerDashboardPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => navigate(`/professional/${fav.id}`)}
-                        className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200"
+                        className="rounded-lg bg-stone-100 px-3 py-1.5 text-xs font-bold text-stone-800 dark:bg-stone-800 dark:text-stone-200"
                       >
                         {lang === 'hi' ? 'प्रोफ़ाइल' : 'View'}
                       </button>
                       <button
                         type="button"
                         onClick={() => toggleFavorite(fav.id)}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-red-600 dark:border-slate-700"
+                        className="rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-bold text-red-600 dark:border-stone-700"
                       >
                         {lang === 'hi' ? 'हटाएं' : 'Remove'}
                       </button>
@@ -164,17 +162,16 @@ export const CustomerDashboardPage: React.FC = () => {
             )}
           </section>
 
-          {/* Sent Enquiries */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+          <section className="rounded-3xl border border-stone-200 bg-white p-6 dark:border-stone-800 dark:bg-[#131720]">
             <div className="flex items-center gap-2">
-              <MessageSquare className="h-5 w-5 text-blue-600 dark:text-indigo-400" />
-              <h2 className="font-display text-lg font-bold text-slate-950 dark:text-white">
+              <MessageSquare className="h-5 w-5 text-teal-600" />
+              <h2 className="font-display text-lg font-extrabold text-stone-950 dark:text-white">
                 {lang === 'hi' ? 'भेजी गई सेवा पूछताछ' : 'Your Service Enquiries'}
               </h2>
             </div>
 
             {!dashboard?.enquiries.length ? (
-              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+              <p className="mt-4 text-sm text-stone-500 dark:text-stone-400">
                 {lang === 'hi'
                   ? 'कोई पूछताछ नहीं भेजी गई है।'
                   : 'No enquiries sent yet.'}
@@ -184,25 +181,25 @@ export const CustomerDashboardPage: React.FC = () => {
                 {dashboard.enquiries.map((enq) => (
                   <div
                     key={enq.id}
-                    className="rounded-xl border border-slate-100 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950"
+                    className="rounded-2xl border border-stone-100 bg-[#FAF8F5] p-4 dark:border-stone-800 dark:bg-[#0B0E14]"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => navigate(`/professional/${enq.professionalId}`)}
-                        className="text-sm font-bold text-slate-900 hover:underline dark:text-white"
+                        className="text-sm font-extrabold text-stone-900 hover:underline dark:text-white"
                       >
                         {enq.professionalName}
                       </button>
-                      <span className="text-xs font-semibold uppercase text-blue-700 dark:text-indigo-300">
+                      <span className="text-xs font-bold uppercase text-teal-700 dark:text-teal-400">
                         {enq.status}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-stone-500">
                       {lang === 'hi' ? enq.occupationNameHi : enq.occupationNameEn} ·{' '}
                       {new Date(enq.createdAt).toLocaleDateString()}
                     </p>
-                    <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
+                    <p className="mt-2 text-sm text-stone-700 dark:text-stone-300">
                       {enq.message}
                     </p>
                   </div>
@@ -211,12 +208,11 @@ export const CustomerDashboardPage: React.FC = () => {
             )}
           </section>
 
-          {/* Recent Searches */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+          <section className="rounded-3xl border border-stone-200 bg-white p-6 dark:border-stone-800 dark:bg-[#131720]">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Clock className="h-5 w-5 text-slate-500" />
-                <h2 className="font-display text-lg font-bold text-slate-950 dark:text-white">
+                <Clock className="h-5 w-5 text-stone-500" />
+                <h2 className="font-display text-lg font-extrabold text-stone-950 dark:text-white">
                   {lang === 'hi' ? 'हालिया खोजें' : 'Recent Searches'}
                 </h2>
               </div>
@@ -224,7 +220,7 @@ export const CustomerDashboardPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={clearHistory}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-red-600"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-stone-500 hover:text-red-600"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>{lang === 'hi' ? 'साफ़ करें' : 'Clear'}</span>
@@ -233,7 +229,7 @@ export const CustomerDashboardPage: React.FC = () => {
             </div>
 
             {!dashboard?.recentSearches.length ? (
-              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+              <p className="mt-4 text-sm text-stone-500 dark:text-stone-400">
                 {lang === 'hi' ? 'कोई हालिया खोज नहीं।' : 'No recent searches recorded yet.'}
               </p>
             ) : (
@@ -249,9 +245,9 @@ export const CustomerDashboardPage: React.FC = () => {
                       if (s.city) p.set('city', s.city);
                       navigate(`/find?${p.toString()}`);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 hover:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-1.5 text-xs font-semibold text-stone-800 hover:border-orange-400 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200"
                   >
-                    <Search className="h-3 w-3 text-blue-600" />
+                    <Search className="h-3 w-3 text-orange-600" />
                     <span>
                       {s.queryText}
                       {s.city ? ` · ${s.city}` : ''}
@@ -263,43 +259,53 @@ export const CustomerDashboardPage: React.FC = () => {
           </section>
         </div>
 
-        {/* Right 4 Cols: Profile Settings */}
         <div className="lg:col-span-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="font-display text-lg font-bold text-slate-950 dark:text-white">
+          <div className="rounded-3xl border border-stone-200 bg-white p-6 dark:border-stone-800 dark:bg-[#131720]">
+            <h2 className="font-display text-lg font-extrabold text-stone-950 dark:text-white">
               {lang === 'hi' ? 'खाता सेटिंग्स' : 'Account Preferences'}
             </h2>
             <form onSubmit={handleSaveProfile} className="mt-4 space-y-4">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <label className="mb-1 block text-xs font-bold text-stone-600 dark:text-stone-300">
                   {lang === 'hi' ? 'नाम' : 'Display Name'}
                 </label>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="h-10 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 text-sm text-stone-900 dark:border-stone-700 dark:bg-[#0B0E14] dark:text-stone-100"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <label className="mb-1 block text-xs font-bold text-stone-600 dark:text-stone-300">
                   {lang === 'hi' ? 'मोबाइल नंबर' : 'Phone Number'}
                 </label>
                 <input
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="h-10 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 text-sm text-stone-900 dark:border-stone-700 dark:bg-[#0B0E14] dark:text-stone-100"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <label className="mb-1 block text-xs font-bold text-stone-600 dark:text-stone-300">
+                  {lang === 'hi' ? 'शहर' : 'Default City'}
+                </label>
+                <input
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 text-sm text-stone-900 dark:border-stone-700 dark:bg-[#0B0E14] dark:text-stone-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-stone-600 dark:text-stone-300">
                   {lang === 'hi' ? 'पसंदीदा भाषा' : 'Preferred Language'}
                 </label>
                 <select
                   value={lang}
                   onChange={(e) => setLang(e.target.value as 'en' | 'hi')}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="h-10 w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 text-sm text-stone-900 dark:border-stone-700 dark:bg-[#0B0E14] dark:text-stone-100"
                 >
                   <option value="en">English</option>
                   <option value="hi">हिंदी</option>
@@ -308,7 +314,7 @@ export const CustomerDashboardPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full rounded-xl bg-blue-600 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+                className="w-full rounded-xl bg-orange-600 py-2.5 text-sm font-bold text-white hover:bg-orange-700"
               >
                 {saving ? '...' : lang === 'hi' ? 'सहेजें' : 'Save Preferences'}
               </button>

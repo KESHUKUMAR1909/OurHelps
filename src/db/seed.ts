@@ -1,14 +1,5 @@
-import { count } from 'drizzle-orm';
-import { db } from './index.ts';
-import {
-  advertisements,
-  categories,
-  occupations,
-  professionals,
-  reviews,
-  siteContent,
-  users,
-} from './schema.ts';
+import { getCollections, getNextSequence } from './index.ts';
+import { hashPassword } from '../lib/auth.ts';
 
 interface SeedCategory {
   code: string;
@@ -605,164 +596,328 @@ const SEED_PROFESSIONALS = [
   },
 ];
 
+const SEED_JOBS = [
+  {
+    titleEn: 'Field Verification & Onboarding Executive',
+    titleHi: 'फील्ड सत्यापन एवं ऑनबोर्डिंग कार्यकारी',
+    departmentEn: 'Trust & Operations',
+    departmentHi: 'विश्वसनीयता एवं संचालन',
+    city: 'Ghaziabad / Delhi NCR',
+    jobType: 'Full-Time',
+    experience: '1–3 years',
+    salaryRange: '₹22,000 – ₹32,000 / month',
+    skills: 'Local Field Survey, Document Verification, Hindi & English Communication',
+    descriptionEn:
+      'Visit local technicians, contractors, and service providers across Ghaziabad & Delhi NCR to verify identity, skills, and workshop details for OURHELPS Verified badges.',
+    descriptionHi:
+      'गाजियाबाद और दिल्ली एनसीआर में स्थानीय तकनीशियनों और सेवा प्रदाताओं से मिलकर उनकी पहचान व कौशल का सत्यापन करना।',
+    isActive: true,
+  },
+  {
+    titleEn: 'Full-Stack React & Node.js Developer',
+    titleHi: 'फुल-स्टैक React और Node.js डेवलपर',
+    departmentEn: 'Engineering & Product',
+    departmentHi: 'इंजीनियरिंग एवं उत्पाद',
+    city: 'Remote / Noida',
+    jobType: 'Full-Time',
+    experience: '2–4 years',
+    salaryRange: '₹55,000 – ₹90,000 / month',
+    skills: 'React, TypeScript, Node.js, Express, MongoDB, Tailwind CSS',
+    descriptionEn:
+      'Build fast bilingual search experiences, scalable REST APIs, and responsive dashboards powering India’s local service discovery platform.',
+    descriptionHi:
+      'तेज़ द्विभाषी खोज प्रणाली, स्केलेबल API और रिस्पॉन्सिव वेब डैशबोर्ड का विकास करना।',
+    isActive: true,
+  },
+  {
+    titleEn: 'Bilingual Customer & Provider Support Specialist',
+    titleHi: 'द्विभाषी ग्राहक एवं प्रोफेशनल सहायता विशेषज्ञ',
+    departmentEn: 'Customer Success',
+    departmentHi: 'ग्राहक सहायता',
+    city: 'Ghaziabad',
+    jobType: 'Full-Time',
+    experience: '0–2 years',
+    salaryRange: '₹18,000 – ₹26,000 / month',
+    skills: 'Hindi & English Fluency, Phone & WhatsApp Support, CRM Handling',
+    descriptionEn:
+      'Assist customers and registered professionals with profile setup, enquiry resolution, and verification updates from our Mohan Nagar, Ghaziabad office.',
+    descriptionHi:
+      'मोहन नगर, गाजियाबाद कार्यालय से ग्राहकों और पंजीकृत प्रोफेशनल्स को प्रोफ़ाइल और पूछताछ सहायता प्रदान करना।',
+    isActive: true,
+  },
+  {
+    titleEn: 'City Growth & Partner Acquisition Lead',
+    titleHi: 'शहर विकास एवं पार्टनर अधिग्रहण प्रमुख',
+    departmentEn: 'Partnerships & Growth',
+    departmentHi: 'साझेदारी एवं विकास',
+    city: 'Mumbai / Delhi / Jaipur',
+    jobType: 'Full-Time',
+    experience: '3–6 years',
+    salaryRange: '₹40,000 – ₹65,000 / month',
+    skills: 'B2B Partnerships, Local Marketplace Expansion, Team Leadership',
+    descriptionEn:
+      'Lead onboarding campaigns for electricians, clinics, tutors, and contractors across tier-1 and tier-2 Indian cities.',
+    descriptionHi:
+      'प्रमुख भारतीय शहरों में सेवा प्रदाताओं और स्थानीय व्यवसायों के पंजीकरण अभियान का नेतृत्व करना।',
+    isActive: true,
+  },
+  {
+    titleEn: 'Digital Marketing & Local SEO Associate',
+    titleHi: 'डिजिटल मार्केटिंग एवं लोकल SEO सहयोगी',
+    departmentEn: 'Marketing',
+    departmentHi: 'मार्केटिंग',
+    city: 'Remote / Ghaziabad',
+    jobType: 'Part-Time / Contract',
+    experience: '1–3 years',
+    salaryRange: '₹20,000 – ₹35,000 / month',
+    skills: 'Local SEO, Google Analytics, Social Media Campaigns, Hindi Copywriting',
+    descriptionEn:
+      'Grow organic discovery for local service categories in both English and Hindi across search engines and social channels.',
+    descriptionHi:
+      'अंग्रेजी और हिंदी दोनों में स्थानीय सेवा श्रेणियों की ऑनलाइन पहुंच बढ़ाना।',
+    isActive: true,
+  },
+];
+
 let seedPromise: Promise<void> | null = null;
 
 export async function ensureSeeded(): Promise<void> {
   if (seedPromise) return seedPromise;
   seedPromise = (async () => {
     try {
-      const [{ value: catCount }] = await db.select({ value: count() }).from(categories);
-      if (catCount > 0) return;
+      const cols = await getCollections();
 
-      const categoryMap = new Map<string, number>();
+      // Seed jobs independently if the jobs collection is empty
+      const jobCount = await cols.jobs.countDocuments();
+      if (jobCount === 0) {
+        const jobNow = new Date();
+        for (const j of SEED_JOBS) {
+          const jId = await getNextSequence('jobs');
+          await cols.jobs.insertOne({
+            id: jId,
+            ...j,
+            postedByUserId: null,
+            postedByName: 'OURHELPS.COM',
+            status: 'approved',
+            createdAt: jobNow,
+          });
+        }
+      }
+
+      const catCount = await cols.categories.countDocuments();
+      if (catCount > 0) {
+        // Ensure default admin account exists even if database was partially seeded
+        const existingAdmin = await cols.users.findOne({ email: 'admin@ourhelps.com' });
+        if (!existingAdmin) {
+          const adminId = await getNextSequence('users');
+          await cols.users.insertOne({
+            id: adminId,
+            uid: `user-${adminId}`,
+            email: 'admin@ourhelps.com',
+            passwordHash: hashPassword('Admin@123'),
+            name: 'OURHELPS Admin',
+            phone: '+91 11 4000 8200',
+            city: 'New Delhi',
+            role: 'admin',
+            preferredLanguage: 'en',
+            isActive: true,
+            createdAt: new Date(),
+          });
+        }
+        return;
+      }
+
+      const now = new Date();
       const occupationMap = new Map<string, { id: number; categoryId: number }>();
 
       for (const cat of SEED_CATEGORIES) {
-        const [insertedCat] = await db
-          .insert(categories)
-          .values({
-            code: cat.code,
-            slug: cat.slug,
-            nameEn: cat.nameEn,
-            nameHi: cat.nameHi,
-            descriptionEn: cat.descriptionEn,
-            descriptionHi: cat.descriptionHi,
-            icon: cat.icon,
-            sortOrder: cat.sortOrder,
-          })
-          .onConflictDoNothing()
-          .returning();
-
-        const catId = insertedCat?.id;
-        if (!catId) continue;
-        categoryMap.set(cat.slug, catId);
+        const catId = await getNextSequence('categories');
+        await cols.categories.insertOne({
+          id: catId,
+          code: cat.code,
+          slug: cat.slug,
+          nameEn: cat.nameEn,
+          nameHi: cat.nameHi,
+          descriptionEn: cat.descriptionEn,
+          descriptionHi: cat.descriptionHi,
+          icon: cat.icon,
+          sortOrder: cat.sortOrder,
+          createdAt: now,
+        });
 
         for (const occ of cat.occupations) {
-          const [insertedOcc] = await db
-            .insert(occupations)
-            .values({
-              categoryId: catId,
-              slug: occ.slug,
-              nameEn: occ.nameEn,
-              nameHi: occ.nameHi,
-              keywords: occ.keywords,
-              isPopular: Boolean(occ.isPopular),
-            })
-            .onConflictDoNothing()
-            .returning();
-
-          if (insertedOcc) {
-            occupationMap.set(occ.slug, { id: insertedOcc.id, categoryId: catId });
-          }
+          const occId = await getNextSequence('occupations');
+          await cols.occupations.insertOne({
+            id: occId,
+            categoryId: catId,
+            slug: occ.slug,
+            nameEn: occ.nameEn,
+            nameHi: occ.nameHi,
+            keywords: occ.keywords,
+            isPopular: Boolean(occ.isPopular),
+            createdAt: now,
+          });
+          occupationMap.set(occ.slug, { id: occId, categoryId: catId });
         }
       }
+
+      // Seed default Admin and Demo Customer accounts
+      const adminId = await getNextSequence('users');
+      await cols.users.insertOne({
+        id: adminId,
+        uid: `user-${adminId}`,
+        email: 'admin@ourhelps.com',
+        passwordHash: hashPassword('Admin@123'),
+        name: 'OURHELPS Admin',
+        phone: '+91 11 4000 8200',
+        city: 'New Delhi',
+        role: 'admin',
+        preferredLanguage: 'en',
+        isActive: true,
+        createdAt: now,
+      });
+
+      const demoCustomerId = await getNextSequence('users');
+      await cols.users.insertOne({
+        id: demoCustomerId,
+        uid: `user-${demoCustomerId}`,
+        email: 'customer@ourhelps.com',
+        passwordHash: hashPassword('Customer@123'),
+        name: 'Ankit Malhotra',
+        phone: '+91 98110 12345',
+        city: 'Delhi',
+        role: 'customer',
+        preferredLanguage: 'en',
+        isActive: true,
+        createdAt: now,
+      });
+
+      const defaultProPassHash = hashPassword('Pro@12345');
 
       for (const pro of SEED_PROFESSIONALS) {
         const occInfo = occupationMap.get(pro.occupationSlug);
         if (!occInfo) continue;
 
-        const [proUser] = await db
-          .insert(users)
-          .values({
-            uid: pro.uid,
-            email: pro.email,
-            name: pro.fullName,
-            phone: pro.mobile,
-            role: 'professional',
-            preferredLanguage: 'en',
-            isActive: true,
-          })
-          .onConflictDoNothing()
-          .returning();
+        const proUserId = await getNextSequence('users');
+        await cols.users.insertOne({
+          id: proUserId,
+          uid: pro.uid,
+          email: pro.email.toLowerCase(),
+          passwordHash: defaultProPassHash,
+          name: pro.fullName,
+          phone: pro.mobile,
+          city: pro.city,
+          role: 'professional',
+          preferredLanguage: 'en',
+          isActive: true,
+          createdAt: now,
+        });
 
-        if (!proUser) continue;
+        const proId = await getNextSequence('professionals');
+        await cols.professionals.insertOne({
+          id: proId,
+          userId: proUserId,
+          fullName: pro.fullName,
+          photoUrl: '',
+          occupationId: occInfo.id,
+          categoryId: occInfo.categoryId,
+          mobile: pro.mobile,
+          whatsapp: pro.whatsapp,
+          email: pro.email,
+          city: pro.city,
+          locality: pro.locality,
+          fullAddress: pro.fullAddress,
+          pinCode: pro.pinCode,
+          experienceYears: pro.experienceYears,
+          skills: pro.skills,
+          qualification: pro.qualification,
+          serviceDescription: pro.serviceDescription,
+          expectedCharges: pro.expectedCharges,
+          workingHours: pro.workingHours,
+          serviceModes: 'On-Site / Home Visit',
+          languagesSpoken: 'Hindi, English',
+          isAvailable: true,
+          status: 'approved',
+          isVerified: pro.isVerified,
+          isFeatured: pro.isFeatured,
+          ratingAvg: pro.ratingAvg,
+          reviewCount: pro.reviewCount,
+          createdAt: now,
+          updatedAt: now,
+        });
 
-        const [insertedPro] = await db
-          .insert(professionals)
-          .values({
-            userId: proUser.id,
-            fullName: pro.fullName,
-            photoUrl: '',
-            occupationId: occInfo.id,
-            categoryId: occInfo.categoryId,
-            mobile: pro.mobile,
-            whatsapp: pro.whatsapp,
-            email: pro.email,
-            city: pro.city,
-            locality: pro.locality,
-            fullAddress: pro.fullAddress,
-            pinCode: pro.pinCode,
-            experienceYears: pro.experienceYears,
-            skills: pro.skills,
-            qualification: pro.qualification,
-            serviceDescription: pro.serviceDescription,
-            expectedCharges: pro.expectedCharges,
-            workingHours: pro.workingHours,
-            status: 'approved',
-            isVerified: pro.isVerified,
-            isFeatured: pro.isFeatured,
-            ratingAvg: pro.ratingAvg,
-            reviewCount: pro.reviewCount,
-          })
-          .returning();
-
-        if (insertedPro && pro.reviews.length > 0) {
+        if (pro.reviews.length > 0) {
           for (let i = 0; i < pro.reviews.length; i++) {
             const rev = pro.reviews[i];
             const reviewerUid = `${pro.uid}-rev-${i + 1}`;
-            const [revUser] = await db
-              .insert(users)
-              .values({
-                uid: reviewerUid,
-                email: `${reviewerUid}@ourhelps-seed.in`,
-                name: rev.customerName,
-                role: 'customer',
-                isActive: true,
-              })
-              .onConflictDoNothing()
-              .returning();
+            const revUserId = await getNextSequence('users');
+            await cols.users.insertOne({
+              id: revUserId,
+              uid: reviewerUid,
+              email: `${reviewerUid}@ourhelps-seed.in`,
+              passwordHash: defaultProPassHash,
+              name: rev.customerName,
+              phone: '',
+              role: 'customer',
+              preferredLanguage: 'en',
+              isActive: true,
+              createdAt: now,
+            });
 
-            if (revUser) {
-              await db.insert(reviews).values({
-                professionalId: insertedPro.id,
-                customerId: revUser.id,
-                customerName: rev.customerName,
-                rating: rev.rating,
-                comment: rev.comment,
-                status: 'published',
-              });
-            }
+            const revId = await getNextSequence('reviews');
+            await cols.reviews.insertOne({
+              id: revId,
+              professionalId: proId,
+              customerId: revUserId,
+              customerName: rev.customerName,
+              rating: rev.rating,
+              comment: rev.comment,
+              status: 'published',
+              createdAt: now,
+            });
           }
         }
       }
 
-      await db
-        .insert(siteContent)
-        .values([
-          {
-            key: 'hero_title',
-            valueEn: 'Find the Right Professional for Every Need!',
-            valueHi: 'हर ज़रूरत के लिए सही प्रोफेशनल खोजें!',
-          },
-          {
-            key: 'hero_subtitle',
-            valueEn: 'From home repairs to business services, find trusted professionals and skilled workers near you.',
-            valueHi: 'घरेलू मरम्मत से लेकर व्यावसायिक सेवाओं तक, अपने आस-पास विश्वसनीय प्रोफेशनल और कुशल कारीगर खोजें।',
-          },
-          {
-            key: 'tagline',
-            valueEn: 'Every Help You Need, Just One Search Away!',
-            valueHi: 'हर काम के लिए, हर प्रोफेशनल एक जगह!',
-          },
-        ])
-        .onConflictDoNothing();
+      const contentEntries = [
+        {
+          key: 'hero_title',
+          valueEn: 'Find the Right Professional for Every Need!',
+          valueHi: 'हर ज़रूरत के लिए सही प्रोफेशनल खोजें!',
+        },
+        {
+          key: 'hero_subtitle',
+          valueEn:
+            'From home repairs to business services, find trusted professionals and skilled workers near you.',
+          valueHi:
+            'घरेलू मरम्मत से लेकर व्यावसायिक सेवाओं तक, अपने आस-पास विश्वसनीय प्रोफेशनल और कुशल कारीगर खोजें।',
+        },
+        {
+          key: 'tagline',
+          valueEn: 'Every Help You Need, Just One Search Away!',
+          valueHi: 'हर काम के लिए, हर प्रोफेशनल एक जगह!',
+        },
+      ];
 
-      await db.insert(advertisements).values([
+      for (const item of contentEntries) {
+        const id = await getNextSequence('siteContent');
+        await cols.siteContent.insertOne({
+          id,
+          key: item.key,
+          valueEn: item.valueEn,
+          valueHi: item.valueHi,
+          updatedAt: now,
+        });
+      }
+
+      const adEntries = [
         {
           titleEn: 'Are you a Skilled Worker or Service Provider?',
           titleHi: 'क्या आप एक कुशल कारीगर या सेवा प्रदाता हैं?',
-          subtitleEn: 'Create your verified OURHELPS.COM profile in 2 minutes and connect directly with customers in your city.',
-          subtitleHi: '2 मिनट में अपनी सत्यापित OURHELPS.COM प्रोफ़ाइल बनाएं और अपने शहर के ग्राहकों से सीधे जुड़ें।',
+          subtitleEn:
+            'Create your verified OURHELPS.COM profile in 2 minutes and connect directly with customers in your city.',
+          subtitleHi:
+            '2 मिनट में अपनी सत्यापित OURHELPS.COM प्रोफ़ाइल बनाएं और अपने शहर के ग्राहकों से सीधे जुड़ें।',
           placement: 'homepage_banner',
           targetUrl: '/register-professional',
           isActive: true,
@@ -770,13 +925,26 @@ export async function ensureSeeded(): Promise<void> {
         {
           titleEn: 'Need Verified Home Technicians Today?',
           titleHi: 'क्या आज ही सत्यापित घरेलू तकनीशियन चाहिए?',
-          subtitleEn: 'Compare ratings, experience, and transparent visit charges for Electricians, Plumbers, and AC Technicians.',
-          subtitleHi: 'इलेक्ट्रीशियन, प्लंबर और एसी तकनीशियन की रेटिंग, अनुभव और विजिट शुल्क की तुलना करें।',
+          subtitleEn:
+            'Compare ratings, experience, and transparent visit charges for Electricians, Plumbers, and AC Technicians.',
+          subtitleHi:
+            'इलेक्ट्रीशियन, प्लंबर और एसी तकनीशियन की रेटिंग, अनुभव और विजिट शुल्क की तुलना करें।',
           placement: 'directory_spotlight',
           targetUrl: '/find?category=home-services',
           isActive: true,
         },
-      ]);
+      ];
+
+      for (const ad of adEntries) {
+        const id = await getNextSequence('advertisements');
+        await cols.advertisements.insertOne({
+          id,
+          ...ad,
+          createdAt: now,
+        });
+      }
+
+      console.log('Seeded OURHELPS.COM catalog & professionals into MongoDB Atlas!');
     } catch (error) {
       seedPromise = null;
       throw error;

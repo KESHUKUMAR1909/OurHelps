@@ -64,6 +64,9 @@ export interface ProfessionalSummary {
   serviceDescription: string;
   expectedCharges: string;
   workingHours: string;
+  serviceModes?: string;
+  languagesSpoken?: string;
+  isAvailable?: boolean;
   mobile: string;
   whatsapp: string;
   email: string;
@@ -102,6 +105,7 @@ export interface DbUser {
   email: string;
   name: string;
   phone: string;
+  city?: string;
   role: 'customer' | 'professional' | 'admin';
   preferredLanguage: Language;
   isActive: boolean;
