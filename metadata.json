@@ -1,0 +1,6 @@
+{
+  "name": "OURHELPS.COM",
+  "description": "Every Help You Need, Just One Search Away! India's all-in-one platform connecting customers with verified professionals, skilled workers, technicians, freelancers, and service providers.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
